@@ -6,7 +6,7 @@
     "outDir": "./dist/server",
     "rootDir": "./",
     "strict": false,
-    "moduleResolution": "NodeNext",
+    "moduleResolution": "nodenext",
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
