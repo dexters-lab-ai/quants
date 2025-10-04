@@ -8,7 +8,7 @@
     "dev:client": "vite --log-level warn",
     "dev:server": "nodemon -q --watch server --ext ts,mts,js,json --exec \"node --loader ts-node/esm server/index.ts\"",
     "build:client": "vite build",
-    "build:server": "tsc -p tsconfig.server.json",
+    "build:server": "tsc -p tsconfig.server.json --noEmit false --skipLibCheck",
     "build": "npm run build:client && npm run build:server",
     "preview": "vite preview",
     "start": "node --loader ts-node/esm server/index.ts",
