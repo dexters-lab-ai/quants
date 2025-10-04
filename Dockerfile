@@ -47,15 +47,24 @@ RUN npm install --omit=dev --legacy-peer-deps
 # Create necessary directories
 RUN mkdir -p dist server public
 
+# Debug: List build directory contents
+RUN ls -la /app/dist/
+
 # Copy built files from build stage
 COPY --from=build /app/dist/ ./dist/
 COPY --from=build /app/server/ ./server/
+
 # Create public directory and copy contents without recursion
 RUN mkdir -p ./public && \
     if [ -d "/app/public" ] && [ "$(ls -A /app/public/ 2>/dev/null)" ]; then \
       find /app/public/ -mindepth 1 -maxdepth 1 -exec cp -r {} ./public/ \; ; \
     fi
+
+# Copy ecosystem config
 COPY --from=build /app/ecosystem.config.cjs ./
+
+# Debug: Verify server files were copied correctly
+RUN ls -la /app/dist/server/
 
 # Create a non-root user
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
@@ -68,6 +77,9 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
 
 # Expose the port
 EXPOSE 3000
+
+# List the server directory for debugging
+RUN ls -la /app/dist/ && ls -la /app/dist/server/
 
 # Start the application using PM2
 CMD ["npx", "pm2-runtime", "start", "ecosystem.config.cjs"]
