@@ -1,16 +1,19 @@
 export default {
   apps: [{
     name: "quants-cafe",
+    cwd: "/app",
     script: "tsx",
     args: "server/index.ts",
-    instances: "max",
-    exec_mode: "cluster",
+    instances: 1, // Start with 1 instance to debug
+    exec_mode: "fork", // Use fork mode for better debugging
     env: {
-      NODE_ENV: "development"
+      NODE_ENV: "development",
+      PORT: 3001, // Ensure this matches your server's port
+      HOST: "0.0.0.0"
     },
     env_production: {
       NODE_ENV: "production",
-      PORT: 3000,
+      PORT: 3001, // Ensure this matches your server's port
       HOST: "0.0.0.0"
     },
     error_file: "./logs/error.log",

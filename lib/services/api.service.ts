@@ -85,7 +85,7 @@ class ApiService {
 
   public async registerUser(handle: string, name: string = ''): Promise<{ success: boolean, user: User }> {
     console.log(`[API] Registering new user with handle: ${handle}`);
-    console.log(`[API] Making request to: ${this.baseUrl}/user/register`);
+    console.log(`[API] Making request to: ${API_BASE_URL}/api/user/register`);
     
     try {
       const requestBody = { handle, name };
