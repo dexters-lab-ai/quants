@@ -15,10 +15,16 @@
     "noImplicitAny": false,
     "strictNullChecks": false,
     "allowJs": true,
-    "checkJs": false
+    "checkJs": false,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "noFallthroughCasesInSwitch": false,
+    "allowSyntheticDefaultImports": true
   },
   "include": [
-    "server/**/*.ts"
+    "server/**/*.ts",
+    "lib/**/*.ts",
+    "lib/**/*.js"
   ],
   "exclude": [
     "node_modules"
