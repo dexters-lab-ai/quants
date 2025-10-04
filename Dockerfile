@@ -1,25 +1,30 @@
-# ---- Dependencies Stage ----
-FROM node:20-alpine AS deps
+# ---- Base Stage for Dependencies ----
+# Using Node.js 22 for better compatibility
+FROM node:22-alpine AS deps
 
-# Install OS-level dependencies
+# Install OS-level dependencies including USB and build tools
 RUN apk add --no-cache \
     python3 \
     make \
     g++ \
-    pkgconfig
+    pkgconfig \
+    udev \
+    eudev-dev \
+    libusb-dev \
+    curl
 
 WORKDIR /app
 
-# Copy package files first for better caching
+# Copy package files first to leverage Docker layer caching
 COPY package*.json ./
 
-# Install all dependencies including devDependencies
-RUN npm install --legacy-peer-deps
+# Install dependencies with legacy peer deps and ignore scripts
+RUN npm install --legacy-peer-deps --ignore-scripts
 
-# Force install rollup for the correct platform
+# Install rollup for the correct platform
 RUN npm install --legacy-peer-deps @rollup/rollup-linux-x64-musl
 
-# Copy the rest of the application including lib directory
+# Copy the rest of the application
 COPY . .
 
 # ---- Build Stage ----
@@ -28,86 +33,48 @@ FROM deps AS build
 WORKDIR /app
 
 # Create necessary directories
-RUN mkdir -p public && \
-    mkdir -p dist/lib
+RUN mkdir -p public dist/lib
 
-# Copy lib directory for build
-COPY --from=deps /app/lib ./lib/
-
-# Run the build
+# Run the production build
 RUN npm run build
 
 # ---- Production Stage ----
-FROM node:20-alpine
+FROM node:22-alpine
 
 ENV NODE_ENV=production
 
+# Install only necessary runtime dependencies
+RUN apk add --no-cache \
+    libusb \
+    udev \
+    curl
+
 WORKDIR /app
 
-# Install production dependencies including dev dependencies needed for build
+# Copy package files and install only production dependencies
 COPY --from=deps /app/package*.json ./
-# Install build tools with minimal dependencies
-RUN npm install -g typescript && \
-    npm install --legacy-peer-deps && \
-    npm install --save-dev typescript@latest @types/node --no-optional
+RUN npm install --omit=dev --legacy-peer-deps --ignore-scripts tsx
 
-# Create necessary directories
-RUN mkdir -p dist/server public
-
-# Copy necessary files for building server
-COPY --from=build /app/tsconfig.server.json ./
-COPY --from=build /app/server ./server/
-
-# Debug: List build directory contents
-RUN ls -la /app/dist/ && ls -la /app/dist/server/
-
-# First, verify what's in the build stage's dist directory
-RUN ls -la /app/dist/
-
-# Copy built files and lib directory with proper permissions
-COPY --from=build /app/dist/ ./dist/
-COPY --from=build /app/lib/ ./lib/
-
-# Ensure proper permissions
-RUN chmod -R 755 ./lib
-
-# Build server files with very permissive settings
-RUN echo "Current directory: $(pwd)" && \
-    echo "Contents of lib directory:" && ls -la ./lib/ && \
-    echo "Contents of lib/types:" && ls -la ./lib/types/ 2>/dev/null || echo "lib/types not found" && \
-    npx tsc -p tsconfig.server.json --noEmit false --skipLibCheck --noUnusedLocals false --noUnusedParameters false --noFallthroughCasesInSwitch false --moduleResolution node || echo "TypeScript compilation had errors but continuing build"
-
-# Verify server files were built correctly
-RUN ls -la /app/dist/server/
-
-# Create public directory and copy contents without recursion
-RUN mkdir -p ./public && \
-    if [ -d "/app/public" ] && [ "$(ls -A /app/public/ 2>/dev/null)" ]; then \
-      find /app/public/ -mindepth 1 -maxdepth 1 -exec cp -r {} ./public/ \; ; \
-    fi
-
-# Copy ecosystem config
+# Copy built files from build stage
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/public ./public
+COPY --from=build /app/server ./server
+COPY --from=build /app/lib ./lib
 COPY --from=build /app/ecosystem.config.mjs ./
 
-# Debug: Verify server files were copied correctly
-RUN ls -la /app/dist/server/
+# Set proper permissions
+RUN chown -R node:node /app && \
+    chmod -R 755 /app/dist /app/lib
 
-# Create a non-root user
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
-RUN chown -R appuser:appgroup /app
-USER appuser
+# Switch to non-root user
+USER node
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:3000/health || exit 1
+  CMD curl -f http://localhost:3000/health || exit 1
 
 # Expose the port
 EXPOSE 3000
-
-# Verify final directory structure
-RUN echo "Final dist directory:" && ls -la /app/dist/ && \
-    echo -e "\nServer directory:" && ls -la /app/dist/server/ && \
-    echo -e "\nCurrent directory:" && pwd && ls -la
 
 # Start the application using PM2 with ESM support
 CMD ["node", "--experimental-modules", "--es-module-specifier-resolution=node", "--no-warnings", "node_modules/pm2/bin/pm2-runtime", "start", "ecosystem.config.mjs"]

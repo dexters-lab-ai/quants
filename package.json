@@ -8,13 +8,17 @@
     "dev:client": "vite --log-level warn",
     "dev:server": "nodemon -q --watch server --ext ts,mts,js,json --exec \"node --loader ts-node/esm server/index.ts\"",
     "build:client": "vite build",
-    "build:server": "tsc -p tsconfig.server.json --noEmit false --skipLibCheck",
+    "build:server": "tsc -p tsconfig.server.json --noEmit false --skipLibCheck --noUnusedLocals false --noUnusedParameters false",
+    "build:prod": "NODE_ENV=production npm run build:client && npm run build:server",
     "build": "npm run build:client && npm run build:server",
     "preview": "vite preview",
     "start": "node --loader ts-node/esm server/index.ts",
-    "start:prod": "NODE_ENV=production node dist/server/index.js"
+    "start:prod": "NODE_ENV=production tsx server/index.ts",
+    "start:pm2": "pm2-runtime start ecosystem.config.mjs"
   },
   "dependencies": {
+    "pm2": "^5.3.0",
+    "tsx": "^4.7.0",
     "@google/genai": "^1.16.0",
     "@pixiv/three-vrm": "^3.4.2",
     "@pixiv/three-vrm-animation": "^3.4.2",
