@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2022"],
+    "lib": ["ES2022", "DOM"],
     "module": "NodeNext",
     "outDir": "./dist/server",
     "rootDir": "./",
@@ -9,6 +9,7 @@
     "moduleResolution": "nodenext",
     "esModuleInterop": true,
     "skipLibCheck": true,
+    "skipDefaultLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
     "noEmitOnError": false,
@@ -23,7 +24,11 @@
     "baseUrl": ".",
     "paths": {
       "*": ["node_modules/*", "lib/*"]
-    }
+    },
+    "types": ["node"],
+    "typeRoots": [
+      "./node_modules/@types"
+    ]
   },
   "include": [
     "server/**/*.ts",
