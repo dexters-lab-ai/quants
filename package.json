@@ -3,12 +3,15 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "scripts": {
     "dev": "concurrently \"npm:dev:*\"",
     "dev:client": "vite --log-level warn",
     "dev:server": "nodemon -q --watch server --ext ts,mts,js,json --exec \"node --loader ts-node/esm server/index.ts\"",
     "build:client": "vite build",
-    "build:server": "tsc --project tsconfig.server.json",
+    "build:server": "tsc --project tsconfig.server.json --moduleResolution bundler",
     "copy:server": "mkdir -p dist/server && cp -r server/*.json dist/server/ 2>/dev/null || true && cp -r server/routes dist/server/ 2>/dev/null || true && cp -r server/services dist/server/ 2>/dev/null || true && cp -r server/db.js dist/server/ 2>/dev/null || true",
     "build:types": "tsc --emitDeclarationOnly --project tsconfig.server.json",
     "build:prod": "NODE_ENV=production npm run build:client && npm run build:server && npm run copy:server && npm run build:types",
