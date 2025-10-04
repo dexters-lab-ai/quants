@@ -1,46 +1,54 @@
-# Build stage
-FROM node:20-slim as build
+# ---- Dependencies Stage ----
+FROM node:20-alpine AS deps
+
+# Install OS-level dependencies
+RUN apk add --no-cache \
+    python3 \
+    make \
+    g++ \
+    pkgconfig
+
 WORKDIR /app
 
-# Install build dependencies including Python and build tools
-RUN apt-get update && apt-get install -y python3 make g++
-
-# Install dependencies
+# Copy package files first for better caching
 COPY package*.json ./
-RUN npm ci --omit=optional
 
-# Copy source and build
+# Install all dependencies including devDependencies
+RUN npm install --legacy-peer-deps
+
+# Force install rollup for the correct platform
+RUN npm install --legacy-peer-deps @rollup/rollup-linux-x64-musl
+
+# Copy the rest of the application
 COPY . .
+
+# ---- Build Stage ----
+FROM deps AS build
+
+WORKDIR /app
+
+# Run the build
 RUN npm run build
 
-# Production stage
-FROM node:20-slim
+# ---- Production Stage ----
+FROM node:20-alpine
+
+ENV NODE_ENV=production
+
 WORKDIR /app
 
 # Install production dependencies only
-COPY package*.json ./
-RUN npm ci --only=production --omit=optional && \
-    # Clean up npm cache
-    npm cache clean --force && \
-    # Remove package files to reduce image size
-    rm -rf /root/.npm /tmp/* /var/lib/apt/lists/*
+COPY --from=deps /app/package*.json ./
+RUN npm install --omit=dev --legacy-peer-deps
 
-# Copy built files
+# Copy built files from build stage
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/server ./server
 COPY --from=build /app/public ./public
 COPY --from=build /app/ecosystem.config.cjs ./
 
-# Copy environment files
-COPY .env.production ./.env
-
 # Create a non-root user
-RUN groupadd -r appgroup && useradd -r -g appgroup appuser && \
-    # Clean up apt cache
-    apt-get clean && \
-    rm -rf /var/lib/apt/lists/*
-
-# Set ownership and switch to non-root user
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 RUN chown -R appuser:appgroup /app
 USER appuser
 
