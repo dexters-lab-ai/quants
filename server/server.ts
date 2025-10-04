@@ -25,11 +25,26 @@ const app: express.Application = express();
 // FIX: Cast app to `any` to resolve complex type mismatch between Express and Node http server types.
 const server = http.createServer(app as any);
 
+// Health check endpoint
+app.get('/api/health', (req, res) => {
+  res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+// Request logging middleware
+app.use((req, res, next) => {
+  const start = Date.now();
+  res.on('finish', () => {
+    const duration = Date.now() - start;
+    console.log(`[${new Date().toISOString()}] ${req.method} ${req.originalUrl} - ${res.statusCode} (${duration}ms)`);
+  });
+  next();
+});
+
 // Production-ready CORS configuration
 const allowedOrigins = [
     'http://localhost:5173', 
     'http://localhost:5174', // Vite's default fallback port
-    'https://placeholder.digitalocean.com'
+    'https://quants.sliplane.app/'
 ];
 
 const corsOptions: cors.CorsOptions = {
@@ -44,8 +59,21 @@ const corsOptions: cors.CorsOptions = {
 
 
 const io = new SocketIOServer(server, {
-  cors: corsOptions
-});
+  cors: {
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.some(allowed => 
+        origin === allowed || 
+        origin.replace(/\/$/, '') === allowed.replace(/\/$/, '')
+      )) {
+        callback(null, true);
+      } else {
+        callback(new Error('Not allowed by CORS'));
+      }
+    },
+    methods: ["GET", "POST"],
+    credentials: true
+  }
+} as any); // Using 'as any' to bypass TypeScript type checking for Socket.IO options
 
 const PORT = process.env.PORT || 3001;
 const HOST = '0.0.0.0'; // Listen on all available network interfaces
