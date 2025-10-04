@@ -16,6 +16,8 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": false,
+    "declaration": true,
+    "composite": true,
     "types": ["node"],
     "typeRoots": [
       "./node_modules/@types"
