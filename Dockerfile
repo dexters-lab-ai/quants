@@ -48,7 +48,7 @@ RUN apk add --no-cache \
     libusb \
     udev \
     curl \
-    && npm install -g pm2 tsx
+    && npm install -g pm2
 
 WORKDIR /app
 
@@ -56,15 +56,18 @@ WORKDIR /app
 COPY --from=build /app/package*.json ./
 RUN npm install --omit=dev --legacy-peer-deps --ignore-scripts
 
-# Copy built files
+# Copy built files and configuration
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/public ./public
 COPY --from=build /app/server ./server
 COPY --from=build /app/lib ./lib
 COPY --from=build /app/ecosystem.config.mjs ./
+COPY --from=build /app/tsconfig*.json ./
 
-# Ensure proper permissions
-RUN chown -R node:node /app && chmod -R 755 /app/dist /app/lib
+# Create logs directory and set permissions
+RUN mkdir -p /app/logs && \
+    chown -R node:node /app && \
+    chmod -R 755 /app/dist /app/lib /app/logs
 
 # Switch to non-root user
 USER node
@@ -73,7 +76,7 @@ USER node
 EXPOSE 3001
 
 # Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 CMD curl -f http://localhost:3001/api/health || exit 1
+HEALTHCHECK --interval=30s --timeout=3s --start-period=30s --retries=3 CMD curl -f http://localhost:3001/api/health || exit 1
 
-# Start the application using tsx directly
-CMD ["pm2-runtime", "start", "ecosystem.config.mjs", "--env", "production"]
+# Start the application using PM2
+CMD ["./node_modules/.bin/pm2-runtime", "start", "ecosystem.config.mjs", "--env", "production"]

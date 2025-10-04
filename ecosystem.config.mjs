@@ -1,19 +1,16 @@
-export default {
+// Using CommonJS for better compatibility with PM2
+const path = require('path');
+
+module.exports = {
   apps: [{
     name: "quants-cafe",
     cwd: "/app",
-    script: "tsx",
+    script: "./node_modules/.bin/tsx",
     args: "server/index.ts",
     interpreter: "node",
     instances: 1,
     exec_mode: "fork",
     env: {
-      NODE_ENV: "development",
-      PORT: 3001,
-      HOST: "0.0.0.0",
-      NODE_OPTIONS: "--loader tsx"
-    },
-    env_production: {
       NODE_ENV: "production",
       PORT: 3001,
       HOST: "0.0.0.0",
