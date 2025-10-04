@@ -50,10 +50,10 @@ RUN mkdir -p dist server public
 # Copy built files from build stage
 COPY --from=build /app/dist/ ./dist/
 COPY --from=build /app/server/ ./server/
-RUN if [ -d "/app/public" ]; then \
-      cp -r /app/public/ ./public/; \
-    else \
-      mkdir -p ./public; \
+# Create public directory and copy contents without recursion
+RUN mkdir -p ./public && \
+    if [ -d "/app/public" ] && [ "$(ls -A /app/public/ 2>/dev/null)" ]; then \
+      find /app/public/ -mindepth 1 -maxdepth 1 -exec cp -r {} ./public/ \; ; \
     fi
 COPY --from=build /app/ecosystem.config.cjs ./
 
