@@ -1,8 +1,11 @@
 # Build stage
-FROM node:20-alpine as build
+FROM node:20-slim as build
 WORKDIR /app
 
-# Install build dependencies
+# Install build dependencies including Python and build tools
+RUN apt-get update && apt-get install -y python3 make g++
+
+# Install dependencies
 COPY package*.json ./
 RUN npm ci --omit=optional
 
@@ -11,12 +14,16 @@ COPY . .
 RUN npm run build
 
 # Production stage
-FROM node:20-alpine
+FROM node:20-slim
 WORKDIR /app
 
 # Install production dependencies only
 COPY package*.json ./
-RUN npm ci --only=production --omit=optional
+RUN npm ci --only=production --omit=optional && \
+    # Clean up npm cache
+    npm cache clean --force && \
+    # Remove package files to reduce image size
+    rm -rf /root/.npm /tmp/* /var/lib/apt/lists/*
 
 # Copy built files
 COPY --from=build /app/dist ./dist
@@ -28,7 +35,12 @@ COPY --from=build /app/ecosystem.config.cjs ./
 COPY .env.production ./.env
 
 # Create a non-root user
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+RUN groupadd -r appgroup && useradd -r -g appgroup appuser && \
+    # Clean up apt cache
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
+
+# Set ownership and switch to non-root user
 RUN chown -R appuser:appgroup /app
 USER appuser
 
