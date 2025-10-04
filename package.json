@@ -8,7 +8,7 @@
     "dev:client": "vite --log-level warn",
     "dev:server": "nodemon -q --watch server --ext ts,mts,js,json --exec \"node --loader ts-node/esm server/index.ts\"",
     "build:client": "vite build",
-    "build:server": "echo 'Skipping TypeScript type checking' && mkdir -p dist/server && cp -r server/* dist/server/ 2>/dev/null || true && cp -r lib/* dist/server/lib/ 2>/dev/null || true",
+    "build:server": "tsc --skipLibCheck --noEmitOnError false --noImplicitAny false --strictNullChecks false --noUnusedLocals false --noUnusedParameters false --noFallthroughCasesInSwitch false && mkdir -p dist/server && cp -r server/* dist/server/ 2>/dev/null || true && cp -r lib/* dist/server/lib/ 2>/dev/null || true",
     "build:types": "echo 'Skipping type generation' && mkdir -p dist/types",
     "build:prod": "NODE_ENV=production npm run build:client && npm run build:server && npm run build:types",
     "build": "npm run build:client && npm run build:server && npm run build:types",

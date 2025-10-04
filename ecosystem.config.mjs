@@ -1,7 +1,8 @@
 export default {
   apps: [{
     name: "quants-cafe",
-    script: "./dist/server/index.js",
+    script: "tsx",
+    args: "server/index.ts",
     instances: "max",
     exec_mode: "cluster",
     env: {
@@ -18,6 +19,8 @@ export default {
     time: true,
     max_memory_restart: "1G",
     watch: false,
+    interpreter: "node",
+    interpreter_args: "--loader tsx"
     ignore_watch: ["node_modules", "logs", ".git"],
     max_restarts: 10,
     min_uptime: "5s"

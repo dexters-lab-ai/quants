@@ -1,44 +1,44 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2022", "DOM"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "module": "NodeNext",
-    "outDir": "./dist/server",
-    "rootDir": "./",
-    "strict": false,
-    "moduleResolution": "nodenext",
+    "moduleResolution": "node",
     "esModuleInterop": true,
     "skipLibCheck": true,
     "skipDefaultLibCheck": true,
+    "allowSyntheticDefaultImports": true,
     "forceConsistentCasingInFileNames": true,
-    "resolveJsonModule": true,
-    "noEmitOnError": false,
+    "strict": false,
     "noImplicitAny": false,
     "strictNullChecks": false,
-    "allowJs": true,
-    "checkJs": false,
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": false,
-    "allowSyntheticDefaultImports": true,
+    "noEmitOnError": false,
+    "resolveJsonModule": true,
+    "allowJs": true,
+    "checkJs": false,
+    "outDir": "./dist/server",
+    "rootDir": "./",
     "baseUrl": ".",
     "paths": {
       "*": ["node_modules/*", "lib/*"]
     },
-    "types": ["node"],
+    "types": ["node", "vite/client"],
     "typeRoots": [
-      "./node_modules/@types"
+      "./node_modules/@types",
+      "./src/types"
     ]
   },
   "include": [
-    "server/**/*.ts",
-    "server/**/*.js",
-    "lib/**/*.ts",
-    "lib/**/*.js",
-    "lib/**/*.d.ts"
+    "server/**/*",
+    "lib/**/*",
+    "src/**/*"
   ],
   "exclude": [
     "node_modules",
+    "dist",
     "**/*.test.ts",
     "**/*.spec.ts"
   ]
