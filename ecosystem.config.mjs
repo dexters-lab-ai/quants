@@ -1,4 +1,4 @@
-module.exports = {
+export default {
   apps: [{
     name: "quants-cafe",
     script: "./dist/server/index.js",

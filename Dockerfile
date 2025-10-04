@@ -48,11 +48,16 @@ RUN npm install --omit=dev --legacy-peer-deps
 RUN mkdir -p dist server public
 
 # Debug: List build directory contents
-RUN ls -la /app/dist/
+RUN ls -la /app/dist/ && ls -la /app/dist/server/
 
 # Copy built files from build stage
 COPY --from=build /app/dist/ ./dist/
-COPY --from=build /app/server/ ./server/
+
+# Ensure the server directory exists
+RUN mkdir -p ./dist/server
+
+# Copy only the built server files (not the source files)
+COPY --from=build /app/dist/server/ ./dist/server/
 
 # Create public directory and copy contents without recursion
 RUN mkdir -p ./public && \
@@ -61,7 +66,7 @@ RUN mkdir -p ./public && \
     fi
 
 # Copy ecosystem config
-COPY --from=build /app/ecosystem.config.cjs ./
+COPY --from=build /app/ecosystem.config.mjs ./
 
 # Debug: Verify server files were copied correctly
 RUN ls -la /app/dist/server/
@@ -81,5 +86,5 @@ EXPOSE 3000
 # List the server directory for debugging
 RUN ls -la /app/dist/ && ls -la /app/dist/server/
 
-# Start the application using PM2
-CMD ["npx", "pm2-runtime", "start", "ecosystem.config.cjs"]
+# Start the application using PM2 with ESM support
+CMD ["node", "--experimental-modules", "--es-module-specifier-resolution=node", "--no-warnings", "node_modules/pm2/bin/pm2-runtime", "start", "ecosystem.config.mjs"]
