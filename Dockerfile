@@ -40,17 +40,20 @@ ENV NODE_ENV=production
 
 WORKDIR /app
 
-# Install production dependencies including dev dependencies needed for build
+# Install production and development dependencies
 COPY --from=deps /app/package*.json ./
 RUN npm install --legacy-peer-deps && \
-    npm install -g typescript
+    npm install -g typescript && \
+    npm install --save-dev @types/express @types/node @types/lodash
 
 # Create necessary directories
-RUN mkdir -p dist/server public
+RUN mkdir -p dist/server public lib/types
 
 # Copy necessary files for building server
 COPY --from=build /app/tsconfig.server.json ./
+COPY --from=build /app/tsconfig.json ./
 COPY --from=build /app/server ./server/
+COPY --from=build /app/lib ./lib/
 
 # Debug: List build directory contents
 RUN ls -la /app/dist/ && ls -la /app/dist/server/
@@ -62,8 +65,8 @@ RUN ls -la /app/dist/
 COPY --from=build /app/dist/ ./dist/
 
 # Install TypeScript and build server files in the final stage
-RUN npm install typescript --save-dev && \
-    npx tsc -p tsconfig.server.json
+RUN npm install typescript @types/express @types/node @types/lodash --save-dev && \
+    npx tsc -p tsconfig.server.json --skipLibCheck --noEmit false
 
 # Verify server files were built correctly
 RUN ls -la /app/dist/server/

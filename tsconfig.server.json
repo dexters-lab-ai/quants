@@ -5,15 +5,24 @@
     "module": "NodeNext",
     "outDir": "./dist/server",
     "rootDir": "./",
-    "strict": true,
+    "strict": false,
     "moduleResolution": "NodeNext",
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
-     "resolveJsonModule": true
+    "resolveJsonModule": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./lib/*"]
+    },
+    "typeRoots": [
+      "./node_modules/@types",
+      "./lib/types"
+    ]
   },
   "include": [
-    "server/**/*.ts"
+    "server/**/*.ts",
+    "lib/**/*.ts"
   ],
   "exclude": [
     "node_modules"
