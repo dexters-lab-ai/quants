@@ -2,7 +2,8 @@ export default {
   apps: [{
     name: "quants-cafe",
     cwd: "/app",
-    script: "dist/server/server.js",
+    script: "tsx",
+    args: "server/index.ts",
     interpreter: "node",
     instances: 1,
     exec_mode: "fork",
@@ -15,7 +16,8 @@ export default {
     env_production: {
       NODE_ENV: "production",
       PORT: 3001,
-      HOST: "0.0.0.0"
+      HOST: "0.0.0.0",
+      NODE_OPTIONS: "--enable-source-maps"
     },
     error_file: "./logs/error.log",
     out_file: "./logs/out.log",
