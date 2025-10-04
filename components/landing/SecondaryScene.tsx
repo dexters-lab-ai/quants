@@ -1,6 +1,7 @@
 import React from 'react';
 import { Canvas } from '@react-three/fiber';
 import { VrmModel } from '../agents/VrmAvatar';
+import * as THREE from 'three';
 
 export default function SecondaryScene() {
   return (

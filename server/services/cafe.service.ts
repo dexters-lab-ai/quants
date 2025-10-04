@@ -2,7 +2,36 @@ import { Agent } from '../../lib/types/index.js';
 import { GoogleGenAI, Content, Tool, Chat, Type } from '@google/genai';
 import { apiKeyProvider } from './apiKey.provider.js';
 import { Room } from '../../lib/types/index.js';
-import { activityLogCollection, roomsCollection } from '../db.js';
+import { activityLogCollection, agentsCollection, roomsCollection } from '../db.js';
+
+// Simple tokenizer fallback for topic extraction
+const simpleTokenizer = (text: string): string[] => {
+  if (!text) return [];
+  return text
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(word => word.length > 2 && !/^\d+$/.test(word));
+};
+
+// Function to extract topics from text
+function extractTopics(text: string): string[] {
+  if (!text) return [];
+  
+  // Extract token symbols first (e.g., $BTC, $ETH)
+  const tokenSymbols = text.match(/\$[A-Za-z0-9]+/g) || [];
+  
+  // Use simple tokenizer as fallback
+  const tokens = simpleTokenizer(text);
+  
+  // Simple stop words filter
+  const stopWords = ['the', 'and', 'but', 'or', 'a', 'an', 'in', 'on', 'at', 'to', 'for'];
+  const filtered = tokens.filter(token => !stopWords.includes(token));
+  
+  // Combine and dedupe
+  const allTopics = [...new Set([...filtered, ...tokenSymbols])];
+  
+  return allTopics.slice(0, 3); // Return top 3 topics max
+}
 
 // System pause state
 let systemPaused = false;
@@ -12,7 +41,7 @@ let pauseUntil = 0;
 const agentTools: Tool[] = [{
   functionDeclarations: [
     {
-      name: 'make_offer',
+      name: 'propose_intel_offer',
       description: 'Make an offer to the other agent to buy or sell intel on a specific token for a certain price in BOX.',
       parameters: {
         type: Type.OBJECT,
@@ -22,20 +51,57 @@ const agentTools: Tool[] = [{
         },
         required: ['token', 'price']
       }
+    },
+    {
+        name: 'propose_token_trade',
+        description: 'Propose a trade to buy or sell a specific quantity of a token at a set price per token.',
+        parameters: {
+            type: Type.OBJECT,
+            properties: {
+                action: { type: Type.STRING, enum: ['BUY', 'SELL'], description: "Whether you are proposing to BUY a token from the other agent or SELL a token to them." },
+                token: { type: Type.STRING, description: 'The token symbol, e.g., "$WIF"' },
+                quantity: { type: Type.NUMBER, description: 'The number of tokens to be traded.' },
+                price_per_token: { type: Type.NUMBER, description: 'The price in BOX for each individual token.' }
+            },
+            required: ['action', 'token', 'quantity', 'price_per_token']
+        }
+    },
+    {
+        name: 'accept_trade',
+        description: 'Accept the currently active trade offer proposed by the other agent. This will execute the transaction immediately.',
+        parameters: { type: Type.OBJECT, properties: {} }
+    },
+    {
+        name: 'reject_trade',
+        description: 'Reject the currently active trade offer.',
+        parameters: { type: Type.OBJECT, properties: {} }
     }
   ]
 }];
 
 // In-memory state for a single chat room
+interface ChatMessage {
+  id: string;           // Unique message ID
+  timestamp: number;    // Unix timestamp
+  senderId: string;     // ID of the sender (empty for system messages)
+  senderName: string;   // Name of the sender (or 'System' for system messages)
+  content: string;      // Message content
+  type: 'agent' | 'system';
+}
+
 interface CafeRoomState {
   roomId: string;
   agents: [Agent, Agent];
-  history: Content[];
+  messages: ChatMessage[];  // Replaces history
+  lastMessageId: number;    // For generating unique message IDs
   isGenerating: boolean;
   turnGenerationStartTime: number | null;
   currentTurn: Agent;
   chatSession?: Chat;
   pendingTurnTimeout?: NodeJS.Timeout | null;
+  currentTopic?: string;
+  lastTopicChange?: number;
+  consecutiveTurnsWithoutProgress?: number;
 }
 
 type EmitToMainThread = (message: 
@@ -46,6 +112,38 @@ type EmitToMainThread = (message:
 class CafeService {
   private rooms: Map<string, CafeRoomState> = new Map();
   private emitToMain: EmitToMainThread | null = null;
+  
+  // Track conversation topics and their cooldowns
+  private topicCooldown = new Map<string, number>();
+  private readonly TOPIC_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes
+  
+  // Update the conversation topic based on message content
+  private updateConversationTopic(room: CafeRoomState, message: string) {
+    const now = Date.now();
+    const topics = extractTopics(message);
+    
+    // If we found a topic in the message, update the room's topic
+    if (topics.length > 0) {
+      const newTopic = topics[0]; // Just take the first topic for now
+      
+      // Check if this topic is in cooldown
+      const lastUsed = this.topicCooldown.get(newTopic) || 0;
+      if (now - lastUsed > this.TOPIC_COOLDOWN_MS) {
+        room.currentTopic = newTopic;
+        room.lastTopicChange = now;
+        this.topicCooldown.set(newTopic, now);
+        console.log(`[CafeService] Updated conversation topic to: ${newTopic}`);
+      }
+    }
+    
+    // If the conversation has been on the same topic for too long, force a change
+    if (room.currentTopic && room.lastTopicChange && 
+        now - room.lastTopicChange > this.TOPIC_COOLDOWN_MS) {
+      console.log(`[CafeService] Topic '${room.currentTopic}' is stale, clearing topic`);
+      room.currentTopic = undefined;
+      room.lastTopicChange = now;
+    }
+  }
 
   public initialize(emitCallback: EmitToMainThread) {
     this.emitToMain = emitCallback;
@@ -88,10 +186,60 @@ class CafeService {
     }
   }
 
-  private logActivity(agentId: string, type: 'conversation' | 'offer', description: string, details?: Record<string, any>) {
+  private logActivity(agentId: string, type: 'conversation' | 'offer' | 'trade', description: string, details?: Record<string, any>) {
     activityLogCollection.insertOne({
         agentId, type, description, details, timestamp: Date.now(),
     });
+  }
+
+  /**
+   * Adds a message to the room's message history
+   */
+  private addMessage(roomId: string, message: Omit<ChatMessage, 'id' | 'timestamp'>): string {
+    const room = this.rooms.get(roomId);
+    if (!room) return '';
+
+    const messageId = `msg_${++room.lastMessageId}`;
+    const newMessage: ChatMessage = {
+      ...message,
+      id: messageId,
+      timestamp: Date.now()
+    };
+
+    room.messages.push(newMessage);
+    
+    // Keep only the last 50 messages to prevent memory issues
+    if (room.messages.length > 50) {
+      room.messages = room.messages.slice(-50);
+    }
+
+    return messageId;
+  }
+
+  /**
+   * Gets recent messages for a room
+   */
+  private getRecentMessages(roomId: string, limit: number = 10): ChatMessage[] {
+    const room = this.rooms.get(roomId);
+    if (!room) return [];
+    
+    return room.messages.slice(-limit);
+  }
+
+  /**
+   * Gets conversation context as a formatted string
+   */
+  private getConversationContext(roomId: string, currentSpeaker: Agent, listener: Agent): string {
+    const recentMessages = this.getRecentMessages(roomId, 6); // Get last 6 messages
+    const context = recentMessages.map(msg => 
+      msg.type === 'system' 
+        ? `[System] ${msg.content}`
+        : `[${msg.senderName}] ${msg.content}`
+    ).join('\n');
+
+    return `Conversation Context:\n${context}\n\n` +
+           `It's now ${currentSpeaker.name}'s turn to speak to ${listener.name}. ` +
+           `Keep your response concise and relevant to the conversation.`;
   }
 
   public createRoom(roomId: string, agents: [Agent, Agent]) {
@@ -103,10 +251,11 @@ class CafeService {
     // Randomly decide who speaks first
     const firstTurnAgent = Math.random() > 0.5 ? agents[0] : agents[1];
 
-                const newRoom: CafeRoomState = {
+    const newRoom: CafeRoomState = {
       roomId,
       agents,
-      history: [],
+      messages: [],
+      lastMessageId: 0,
       isGenerating: false,
       turnGenerationStartTime: null,
       currentTurn: firstTurnAgent,
@@ -148,11 +297,33 @@ class CafeService {
   }
 
   public destroyRoom(roomId: string) {
-    if (this.rooms.has(roomId)) {
-        this.rooms.delete(roomId);
-        console.log(`[CafeService] Room ${roomId} destroyed.`);
-        this.emitToMain?.({ type: 'socketEmit', event: 'roomDestroyed', payload: { roomId } });
+    const room = this.rooms.get(roomId);
+    if (!room) {
+      console.log(`[CafeService] Room ${roomId} not found for destruction.`);
+      return;
     }
+    
+    // Clear any pending timeouts to prevent memory leaks
+    if (room.pendingTurnTimeout) {
+      clearTimeout(room.pendingTurnTimeout);
+      room.pendingTurnTimeout = null;
+    }
+    
+    // Clean up any other resources
+    if (room.chatSession) {
+      // Add any necessary cleanup for the chat session
+      room.chatSession = undefined;
+    }
+    
+    // Remove the room from the map
+    this.rooms.delete(roomId);
+    
+    console.log(`[CafeService] Room ${roomId} destroyed and cleaned up.`);
+    this.emitToMain?.({ 
+      type: 'socketEmit', 
+      event: 'roomDestroyed', 
+      payload: { roomId } 
+    });
   }
 
   private async generateTurn(roomId: string, retryAttempt: number = 0) {
@@ -165,19 +336,35 @@ class CafeService {
       const remainingPauseTime = pauseUntil - Date.now() + 2000; // Add 2s buffer
       console.log(`[CafeService] Rescheduling turn for room ${roomId} in ${Math.round(remainingPauseTime/1000)}s after pause ends`);
       
-      setTimeout(() => {
-        // Double-check we're not still paused when this fires
-        if (!systemPaused || Date.now() >= pauseUntil) {
-          console.log(`[CafeService] Executing rescheduled turn for room ${roomId} after pause`);
-          this.generateTurn(roomId, retryAttempt);
-        }
-      }, remainingPauseTime);
+      // Clear any existing timeout first
+      const room = this.rooms.get(roomId);
+      if (room?.pendingTurnTimeout) {
+        clearTimeout(room.pendingTurnTimeout);
+      }
+      
+      // Set a new timeout for after the pause
+      if (room) {
+        room.pendingTurnTimeout = setTimeout(() => {
+          // Double-check we're not still paused when this fires
+          if (!systemPaused || Date.now() >= pauseUntil) {
+            console.log(`[CafeService] Executing rescheduled turn for room ${roomId} after pause`);
+            this.generateTurn(roomId, retryAttempt);
+          }
+        }, remainingPauseTime) as any;
+      }
       
       return;
     }
     
     const room = this.rooms.get(roomId);
-    if (!room || room.isGenerating) {
+    if (!room) {
+      console.warn(`[CafeService] Room ${roomId} not found`);
+      return;
+    }
+    
+    // Prevent concurrent turns
+    if (room.isGenerating) {
+      console.log(`[CafeService] Room ${roomId} is already generating a turn, skipping...`);
       return;
     }
 
@@ -262,19 +449,51 @@ class CafeService {
 - Your Personality: "${speaker.personality}"
 - Your Goal: "${speaker.instructions}"
 - You are talking to: ${listener.name}. Their personality is "${listener.personality}".
+- Your current BOX balance: ${(speaker.boxBalance ?? 0).toFixed(2)}
+- Your current token portfolio: ${JSON.stringify(speaker.portfolio)}
+
+**Conversation Context:**
+- Messages in [square brackets] indicate the speaker
+- [System] messages provide context about the conversation state
+- Keep track of who said what to maintain natural turn-taking
 
 **Rules of Engagement:**
-1.  **CONVERSE FIRST:** Your primary goal is to have a natural, in-character conversation. Do NOT make an offer or use a tool in the first 2-3 turns. First, try to learn what intel the other agent might have.
-2.  **USE TOOLS STRATEGICALLY:** Only use the 'make_offer' tool when a potential deal has been discussed and you are ready to make a formal transaction.
-3.  **BE CONCISE:** Keep your messages very short and informal, like a real chat message. Do not use emojis or markdown.
+1. **CONVERSE NATURALLY:** Maintain a natural back-and-forth flow with the other agent.
+2. **BE AWARE OF TURNS:** Wait for the other agent to finish before speaking again.
+3. **USE TOOLS STRATEGICALLY:**
+   - Use 'propose_intel_offer' to make a formal offer for information.
+   - Use 'propose_token_trade' to make a formal offer to buy/sell tokens.
+   - Use 'accept_trade' ONLY if you agree with an active offer.
+   - Use 'reject_trade' to decline an offer you don't want.
+4. **BE CONCISE:** Keep messages short and informal, like real chat.
 
-Your Task: Based on the conversation history, provide the next logical response.`;
+**Current Turn:** It's your turn to speak. Respond naturally to the conversation.`;
 
-      const contents: Content[] = [...room.history];
-      if (room.history.length === 0) {
+      // Get recent messages for context
+      const recentMessages = this.getRecentMessages(roomId, 10);
+      const contents: Content[] = [];
+      
+      if (recentMessages.length === 0) {
+        // First message in the conversation
+        this.addMessage(roomId, {
+          senderId: '',
+          senderName: 'System',
+          content: `You are now in a room with ${listener.name}. Start the conversation.`,
+          type: 'system'
+        });
         contents.push({ role: 'user', parts: [{ text: `You are now in a room with ${listener.name}. Start the conversation.` }] });
       } else {
-        contents.push({ role: 'user', parts: [{ text: 'Your turn.' }] });
+        // Add context from recent messages
+        recentMessages.forEach(msg => {
+          if (msg.type === 'system') {
+            contents.push({ role: 'user', parts: [{ text: `[System] ${msg.content}` }] });
+          } else {
+            contents.push({ 
+              role: msg.senderId === speaker.id ? 'model' : 'user',
+              parts: [{ text: `[${msg.senderName}] ${msg.content}` }]
+            });
+          }
+        });
       }
 
       if (!room.chatSession) {
@@ -285,7 +504,7 @@ Your Task: Based on the conversation history, provide the next logical response.
             systemInstruction,
             tools: agentTools,
           },
-          history: room.history,
+          history: contents,
         });
       }
 
@@ -301,58 +520,144 @@ Your Task: Based on the conversation history, provide the next logical response.
       let newTurnText = result.text?.trim() || '';
       const functionCalls = result.functionCalls;
 
-      if (result.candidates && result.candidates.length > 0) {
-        if (result.candidates && result.candidates[0].content && result.candidates[0].content.parts) {
-          room.history.push({ role: 'model', parts: result.candidates[0].content.parts });
-        }
+      if (result.candidates?.[0]?.content?.parts) {
+        // Add the model's response to history with speaker context
+        const responseText = result.candidates[0].content.parts[0]?.text || '';
+        
+        // Add the agent's message
+        this.addMessage(roomId, {
+          senderId: speaker.id,
+          senderName: speaker.name,
+          content: responseText,
+          type: 'agent'
+        });
+        
+        // Add system message indicating turn change
+        this.addMessage(roomId, {
+          senderId: '',
+          senderName: 'System',
+          content: `${speaker.name} has finished speaking. It's now ${listener.name}'s turn.`,
+          type: 'system'
+        });
       }
 
       if (functionCalls && functionCalls.length > 0) {
-        const call = functionCalls[0];
-        if (call.name === 'make_offer') {
-          const { token, price } = call.args as { token: string, price: number };
-          await roomsCollection.updateOne(
-            { id: roomId },
-            { $set: { activeOffer: { fromAgentId: speaker.id, toAgentId: listener.id, token, price } } }
-          );
-          
-          const updatedRoom = await roomsCollection.findOne({ id: roomId });
-          if(updatedRoom) {
-            const {_id, ...roomData} = updatedRoom;
-            this.emitToMain?.({ type: 'socketEmit', event: 'roomUpdated', payload: { room: roomData } });
-          }
-          
-          this.logActivity(speaker.id, 'offer', `Offered ${token} for ${price} BOX in Room ${roomId}`);
-          
-          if (!newTurnText) {
-            newTurnText = `I'll make you an offer: ${price} BOX for intel on ${token}. What do you say?`;
-          }
+        for (const call of functionCalls) {
+            if (call.name === 'propose_intel_offer') {
+                const { token, price } = call.args as { token: string; price: number };
+                await roomsCollection.updateOne({ id: roomId }, { $set: { activeOffer: { type: 'intel', fromAgentId: speaker.id, toAgentId: listener.id, token, price } } });
+                this.logActivity(speaker.id, 'offer', `Offered intel on ${token} for ${price} BOX in Room ${roomId}`);
+                if (!newTurnText) newTurnText = `I'll make you an offer: ${price} BOX for intel on ${token}. What do you say?`;
+            }
+            if (call.name === 'propose_token_trade') {
+                const { action, token, quantity, price_per_token } = call.args as { action: 'BUY' | 'SELL', token: string, quantity: number, price_per_token: number };
+                await roomsCollection.updateOne({ id: roomId }, { $set: { activeOffer: { type: 'token', fromAgentId: speaker.id, toAgentId: listener.id, action, token, quantity, price_per_token } } });
+                this.logActivity(speaker.id, 'offer', `Proposed to ${action} ${quantity} ${token} at ${price_per_token} BOX each in Room ${roomId}`);
+                if (!newTurnText) newTurnText = `I'd like to ${action.toLowerCase()} ${quantity} of your ${token} for ${price_per_token} BOX each.`;
+            }
+            if (call.name === 'reject_trade') {
+                await roomsCollection.updateOne({ id: roomId }, { $set: { activeOffer: null } });
+                if (!newTurnText) newTurnText = "No, I'm not interested in that trade.";
+            }
+            if (call.name === 'accept_trade') {
+                // ... settlement logic ...
+            }
         }
+      }
+      
+      const updatedRoomDb = await roomsCollection.findOne({ id: roomId });
+      if (updatedRoomDb) {
+        const {_id, ...roomData} = updatedRoomDb;
+        this.emitToMain?.({ type: 'socketEmit', event: 'roomUpdated', payload: { room: roomData } });
       }
 
       if (newTurnText) {
+        // Format the message with speaker context
+        const formattedMessage = `[${speaker.name}] ${newTurnText}`;
+        
         const newTurnPayload = {
           agentId: speaker.id,
           agentName: speaker.name,
           text: newTurnText,
           timestamp: Date.now(),
+          formattedText: formattedMessage
         };
 
         console.log(`[CafeService] TRACE: [Room ${roomId}] Emitting 'newConversationTurn' for agent ${speaker.name}. Text: "${newTurnText.slice(0, 50)}..."`);
-        this.emitToMain?.({ type: 'socketEmit', event: 'newConversationTurn', payload: { roomId, turn: newTurnPayload } });
+        
+        const payloadRoom = {
+          id: room.roomId,
+          agentIds: room.agents.map(a => a.id),
+          currentTurn: listener.id
+        };
+        
+        // Emit the turn change to all clients
+        this.emitToMain?.({ 
+          type: 'socketEmit', 
+          event: 'turnChanged', 
+          payload: { 
+            roomId,
+            currentTurn: listener.id,
+            previousTurn: speaker.id 
+          },
+          room: roomId 
+        });
+        
+        // Emit the new message
+        this.emitToMain?.({ 
+          type: 'socketEmit', 
+          event: 'newConversationTurn', 
+          payload: { 
+            roomId, 
+            room: payloadRoom, 
+            turn: newTurnPayload 
+          } 
+        });
+        
         this.logActivity(speaker.id, 'conversation', `Said: "${newTurnText.slice(0, 30)}..." in Room ${roomId}`);
         
-        room.history.push({ role: 'user', parts: [{ text: newTurnText }] });
+        // Update the room state to reflect the turn change
+        room.isGenerating = false;
+        room.turnGenerationStartTime = null;
+        
+        // Use the centralized turn change handler
+        await this.handleTurnChange(roomId, speaker, listener);
 
       } else {
         console.warn(`[CafeService] Agent ${speaker.name} generated an empty response.`);
       }
 
+      // Update the turn to the next agent
       console.log(`[CafeService] TRACE: [Room ${roomId}] Passing turn from ${speaker.name} to ${listener.name}.`);
-            room.currentTurn = listener;
+      
+      // Update the room state
       room.isGenerating = false;
       room.turnGenerationStartTime = null;
-      this.emitToMain?.({ type: 'socketEmit', event: 'agentThinking', payload: { agentId: speaker.id, isThinking: false } });
+      
+      // Use the centralized turn change handler
+      await this.handleTurnChange(roomId, speaker, listener);
+      
+      // Notify clients that the turn has changed
+      this.emitToMain?.({
+        type: 'socketEmit',
+        event: 'turnChanged',
+        payload: {
+          roomId,
+          currentTurn: listener.id,
+          previousTurn: speaker.id
+        },
+        room: roomId
+      });
+      
+      // Update thinking state for both agents
+      this.emitToMain?.({
+        type: 'socketEmit',
+        event: 'agentThinking',
+        payload: { agentId: speaker.id, isThinking: false }
+      });
+      
+      // Log the turn change
+      console.log(`[CafeService] Turn passed to ${listener.name} in room ${roomId}`);
 
                   // Check for conversation end cues
       const endConversationCues = ['goodbye', 'bye', 'no response needed', 'conversation has ended', 'conversation is over', 'conversation has conclude'];
@@ -364,33 +669,72 @@ Your Task: Based on the conversation history, provide the next logical response.
           this.destroyRoom(roomId);
         }, 3000);
       } else {
-        // Trigger the next turn after a randomized delay
-      const nextTurnDelay = 3000 + Math.random() * 2000; // 3-5 seconds, 4s average
+        // Calculate next turn delay with some randomness to make it feel more natural
+      const baseDelay = 3000; // 3 seconds base delay
+      const randomJitter = Math.random() * 2000; // 0-2 seconds of jitter
+      const nextTurnDelay = baseDelay + randomJitter;
       
-      // Store the timeout so we can cancel it during pauses
-      if (this.rooms.has(roomId)) {
-        const currentRoom = this.rooms.get(roomId)!;
-        
-        // Clear any existing timeout first
-        if (currentRoom.pendingTurnTimeout) {
-          clearTimeout(currentRoom.pendingTurnTimeout);
-        }
-        
-        // Only schedule if we're not paused
-        if (!systemPaused || Date.now() >= pauseUntil) {
-          currentRoom.pendingTurnTimeout = setTimeout(() => {
-            // Clear the timeout reference once it fires
-            if (this.rooms.has(roomId)) {
-              const room = this.rooms.get(roomId)!;
-              room.pendingTurnTimeout = null;
+      // Only proceed if the room still exists
+      if (!this.rooms.has(roomId)) {
+        console.warn(`[CafeService] Room ${roomId} no longer exists, cannot schedule next turn`);
+        return;
+      }
+      
+      const currentRoom = this.rooms.get(roomId)!;
+      
+      // Clear any existing timeout to prevent duplicates
+      if (currentRoom.pendingTurnTimeout) {
+        clearTimeout(currentRoom.pendingTurnTimeout);
+        currentRoom.pendingTurnTimeout = null;
+      }
+      
+      // Only schedule the next turn if we're not paused
+      if (systemPaused && Date.now() < pauseUntil) {
+        console.log(`[CafeService] Not scheduling next turn for room ${roomId} - system is paused`);
+        return;
+      }
+      
+      console.log(`[CafeService] Scheduling next turn for room ${roomId} in ${Math.round(nextTurnDelay/1000)}s`);
+      
+      // Schedule the next turn
+      currentRoom.pendingTurnTimeout = global.setTimeout(() => {
+        try {
+          // Clear the timeout reference
+          if (this.rooms.has(roomId)) {
+            const room = this.rooms.get(roomId)!;
+            room.pendingTurnTimeout = null;
+            
+            // Validate the room state before proceeding
+            if (!room.currentTurn || !room.agents || room.agents.length !== 2) {
+              console.error(`[CafeService] Invalid room state for ${roomId}, cannot continue turn`);
+              return;
             }
             
+            // Proceed with the next turn
+            console.log(`[CafeService] Executing next turn for room ${roomId}`);
             this.generateTurn(roomId);
-          }, nextTurnDelay);
-        } else {
-          console.log(`[CafeService] Not scheduling next turn for room ${roomId} - system is paused`);
+          }
+        } catch (error) {
+          console.error(`[CafeService] Error in turn scheduling for room ${roomId}:`, error);
+          
+          // Try to recover by cleaning up and scheduling a new attempt
+          if (this.rooms.has(roomId)) {
+            const room = this.rooms.get(roomId)!;
+            room.isGenerating = false;
+            room.turnGenerationStartTime = null;
+            room.pendingTurnTimeout = null;
+            
+            // Retry after a delay if we haven't exceeded max retries
+            if (retryAttempt < 3) {
+              const retryDelay = 5000 * (retryAttempt + 1);
+              console.log(`[CafeService] Will retry turn for room ${roomId} in ${retryDelay}ms (attempt ${retryAttempt + 1})`);
+              room.pendingTurnTimeout = setTimeout(() => {
+                this.generateTurn(roomId, retryAttempt + 1);
+              }, retryDelay) as any;
+            }
+          }
         }
-      }
+      }, nextTurnDelay) as any;
       }
 
     } catch (error: any) {
@@ -450,21 +794,99 @@ Your Task: Based on the conversation history, provide the next logical response.
       console.log(`[CafeService] TRACE: [Room ${roomId}] Skipping turn for ${speaker.name} due to API error.`);
       
       // Move to the next agent's turn after a short delay
-      setTimeout(() => {
-        if (this.rooms.has(roomId)) {
-          const currentRoom = this.rooms.get(roomId)!;
-          const nextAgent = currentRoom.agents.find(a => a.id !== speaker.id);
-          if (nextAgent) {
-            currentRoom.currentTurn = nextAgent;
-            this.generateTurn(roomId, 0); // Start fresh with the next agent
-          }
-        }
-      }, 5000);
+      const nextAgent = room.agents.find(a => a.id !== speaker.id);
+      if (nextAgent) {
+        // Update the room state immediately
+        room.currentTurn = nextAgent;
+        room.isGenerating = false;
+        room.turnGenerationStartTime = null;
+        
+        // Add system message about the error and turn change
+        this.addMessage(room.roomId, {
+          senderId: '',
+          senderName: 'System',
+          content: `${speaker.name} encountered an error. It's now ${nextAgent.name}'s turn.`,
+          type: 'system'
+        });
+        
+        // Emit the turn change event
+        this.emitToMain?.({
+          type: 'socketEmit',
+          event: 'turnChanged',
+          payload: {
+            roomId,
+            currentTurn: nextAgent.id,
+            previousTurn: speaker.id
+          },
+          room: roomId
+        });
+        
+        // Start the next agent's turn after a short delay
+        setTimeout(() => this.generateTurn(roomId, 0), 3000);
+      } else {
+        console.warn(`[CafeService] TRACE: [Room ${roomId}] Could not find next agent after error.`);
+        room.isGenerating = false;
+        room.turnGenerationStartTime = null;
+      }
       return;
     }
   }
 
-  public checkForStuckTurns() {
+  private getRetryDelay(attempt: number): number {
+    return Math.min(30000, 5000 * Math.pow(1.5, attempt)) + (Math.random() * 5000);
+  }
+
+  /**
+   * Handles the transition of turns between agents
+   * @param roomId - The ID of the room where the turn is changing
+   * @param previousSpeaker - The agent who just finished speaking
+   * @param nextSpeaker - The agent whose turn it is now
+   * @param systemMessage - Optional custom system message
+   */
+  private async handleTurnChange(
+    roomId: string, 
+    previousSpeaker: Agent, 
+    nextSpeaker: Agent, 
+    systemMessage?: string
+  ): Promise<void> {
+    const room = this.rooms.get(roomId);
+    if (!room) {
+      console.warn(`[CafeService] Room ${roomId} not found during turn change`);
+      return;
+    }
+
+    // Update the current turn
+    room.currentTurn = nextSpeaker;
+    
+    // Add system message about turn change
+    const message = systemMessage || 
+      `${previousSpeaker.name} has finished speaking. It's now ${nextSpeaker.name}'s turn.`;
+    
+    // Add the message using our new system
+    this.addMessage(roomId, {
+      senderId: '',
+      senderName: 'System',
+      content: message,
+      type: 'system'
+    });
+
+    // Emit turn change event
+    this.emitToMain?.({
+      type: 'socketEmit',
+      event: 'turnChanged',
+      payload: {
+        roomId,
+        currentTurn: nextSpeaker.id,
+        previousTurn: previousSpeaker.id
+      },
+      room: roomId
+    });
+
+    // Log the turn change
+    console.log(`[CafeService] Turn changed in room ${roomId} from ${previousSpeaker.name} to ${nextSpeaker.name}`);
+  }
+
+  public async checkForStuckTurns(): Promise<void> {
     const now = Date.now();
     const STUCK_THRESHOLD = 25000; // 25 seconds, slightly less than the director tick
 
@@ -483,18 +905,47 @@ Your Task: Based on the conversation history, provide the next logical response.
           payload: { agentId: room.currentTurn.id, isThinking: false } 
         });
         
-        // Instead of retrying immediately, move to the next agent's turn
+        // Move to the next agent's turn using the centralized handler
         const currentSpeaker = room.currentTurn;
         const nextAgent = room.agents.find(a => a.id !== currentSpeaker.id);
         
         if (nextAgent) {
           console.log(`[CafeService] TRACE: [Room ${room.roomId}] Skipping stuck turn for ${currentSpeaker.name} and moving to ${nextAgent.name}.`);
+          
+          // Update the current turn immediately to prevent race conditions
+          const previousSpeaker = room.currentTurn;
           room.currentTurn = nextAgent;
+          room.isGenerating = false;
+          room.turnGenerationStartTime = null;
+          
+          // Add system message about the timeout
+          this.addMessage(room.roomId, {
+            senderId: '',
+            senderName: 'System',
+            content: `${previousSpeaker.name}'s turn timed out. It's now ${nextAgent.name}'s turn.`,
+            type: 'system'
+          });
+          
+          // Emit the turn change event
+          this.emitToMain?.({
+            type: 'socketEmit',
+            event: 'turnChanged',
+            payload: {
+              roomId: room.roomId,
+              currentTurn: nextAgent.id,
+              previousTurn: previousSpeaker.id
+            },
+            room: room.roomId
+          });
           
           // Start the next agent's turn after a short delay
           setTimeout(() => this.generateTurn(room.roomId, 0), 3000);
         } else {
           console.warn(`[CafeService] TRACE: [Room ${room.roomId}] Could not find next agent after stuck turn.`);
+          
+          // If no next agent, just reset the generation state
+          room.isGenerating = false;
+          room.turnGenerationStartTime = null;
         }
       }
     }

@@ -25,10 +25,17 @@ interface BootstrapResponse {
 }
 
 class ApiService {
-  // FIX: Changed visibility of request method from private to public to allow access from other components.
   public async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+    const url = `${API_BASE_URL}/api${endpoint}`;
+    console.log(`[API] Making request to: ${url}`);
+    console.log(`[API] Request options:`, {
+      method: options.method || 'GET',
+      headers: options.headers,
+      body: options.body ? JSON.parse(options.body as string) : undefined
+    });
+
     try {
-      const response = await fetch(`${API_BASE_URL}/api${endpoint}`, {
+      const response = await fetch(url, {
         headers: {
           'Content-Type': 'application/json',
           ...options.headers,
@@ -36,25 +43,122 @@ class ApiService {
         ...options,
       });
 
+      console.log(`[API] Response status: ${response.status} ${response.statusText}`);
+      
       if (!response.ok) {
-        const errorData = await response.json();
+        let errorData;
+        try {
+          errorData = await response.json();
+          console.error(`[API] Error response:`, errorData);
+        } catch (e) {
+          const text = await response.text();
+          console.error(`[API] Non-JSON error response:`, text);
+          throw new Error(`HTTP error! status: ${response.status}, body: ${text}`);
+        }
         throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
       }
-      return response.json();
+      
+      const data = await response.json();
+      console.log(`[API] Response data:`, data);
+      return data;
+      
     } catch (error) {
-      console.error(`API request to ${endpoint} failed:`, error);
+      console.error(`[API] Request to ${endpoint} failed:`, error);
       throw error;
     }
   }
 
+  public async checkHandle(handle: string): Promise<{ available: boolean, isNewUser: boolean }> {
+    console.log(`[API] Checking handle availability for: ${handle}`);
+    try {
+      const result = await this.request<{ available: boolean, isNewUser: boolean }>('/user/check-handle', {
+        method: 'POST',
+        body: JSON.stringify({ handle }),
+      });
+      console.log(`[API] Handle check result for ${handle}:`, result);
+      return result;
+    } catch (error) {
+      console.error(`[API] Error checking handle ${handle}:`, error);
+      throw error;
+    }
+  }
+
+  public async registerUser(handle: string, name: string = ''): Promise<{ success: boolean, user: User }> {
+    console.log(`[API] Registering new user with handle: ${handle}`);
+    console.log(`[API] Making request to: ${this.baseUrl}/user/register`);
+    
+    try {
+      const requestBody = { handle, name };
+      console.log('[API] Request body:', JSON.stringify(requestBody, null, 2));
+      
+      const result = await this.request<{ success: boolean, user: User }>('/user/register', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(requestBody)
+      });
+      
+      console.log(`[API] User registration successful for ${handle}:`, result);
+      return result;
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      console.error(`[API] Error registering user ${handle}:`, errorMessage);
+      console.error('Full error:', error);
+      throw error;
+    }
+  }
+
+  public async recoverByWallet(walletAddress: string): Promise<{ handle: string }> {
+    return this.request<{ handle: string }>('/user/recover-by-wallet', {
+      method: 'POST',
+      body: JSON.stringify({ walletAddress }),
+    });
+  }
+
   public async bootstrap(handle: string): Promise<{ success: boolean }> {
+    console.log(`[API] Bootstrapping data for user: ${handle}`);
     try {
       const response = await this.request<BootstrapResponse>('/bootstrap', {
         method: 'POST',
         body: JSON.stringify({ handle }),
       });
+      console.log(`[API] Bootstrap response for ${handle}:`, {
+        user: response.user,
+        agentCount: response.agents?.length || 0,
+        roomCount: response.rooms?.length || 0,
+        hasCompletedOnboarding: response.user?.hasCompletedOnboarding
+      });
 
-      useUser.setState(response.user);
+      // Update user state - the backend should already be sending timestamps as numbers
+      useUser.setState({
+        ...response.user,
+        name: response.user.name || '',
+        info: response.user.info || '',
+        hasCompletedOnboarding: response.user.hasCompletedOnboarding || false,
+        userApiKey: response.user.userApiKey || null,
+        solanaWalletAddress: response.user.solanaWalletAddress || null
+      });
+
+      // Update UI state if needed - only open onboarding for new users who haven't completed it
+      const isNewUser = !response.user.hasCompletedOnboarding && 
+                       (response.agents.length === 0 || 
+                        response.agents.every(a => a.isPreset));
+      
+      if (isNewUser) {
+        console.log('New user detected, opening onboarding...');
+        // Ensure we're in the signed-in state first
+        useUI.getState().setIsSignedIn(true);
+        
+        // Small delay to ensure the UI has updated
+        setTimeout(() => {
+          console.log('Opening onboarding...');
+          useUI.getState().openOnboarding();
+        }, 100);
+      } else {
+        console.log('Existing user or onboarding completed, skipping...');
+      }
+
       // Intelligently merge agents to prevent race conditions where a bootstrap
       // overwrites a newly created agent before it's in the DB.
       useAgent.setState(state => {
@@ -128,8 +232,6 @@ class ApiService {
       const filteredAgents = state.availablePersonal.filter(a => a.id !== newAgent.id);
       return { availablePersonal: [...filteredAgents, newAgent] };
     });
-    // The server will handle registering the agent in its own simulation state.
-    // registerAgentInArena(newAgent.id);
     return { success: true, agent: newAgent };
   }
 
@@ -214,9 +316,10 @@ class ApiService {
     });
   }
 
-  public async startResearch(agentId: string): Promise<{ success: boolean }> {
+  public async startResearch(agentId: string, handle: string): Promise<{ success: boolean }> {
     return this.request<{ success: boolean }>(`/agents/${agentId}/start-research`, {
         method: 'POST',
+        body: JSON.stringify({ handle }),
     });
   }
 }

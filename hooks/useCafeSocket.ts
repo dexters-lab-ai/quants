@@ -1,122 +1,97 @@
-import { useEffect, useState } from 'react';
-import { io, Socket } from 'socket.io-client';
+import { useEffect } from 'react';
 import { useArenaStore } from '../lib/state/arena';
-import { Agent, Room } from '../lib/types';
-import { apiService } from '../lib/services/api.service';
-import { useAgent, useUI, useUser } from '../lib/state';
-
-const SERVER_URL = 'http://localhost:3001'; // Your server URL
+import { useAgent, useUI, useUser, useSystemLogStore } from '../lib/state';
+import { socketService } from '../lib/services/socket.service';
+import { useAutonomyStore } from '../lib/state/autonomy';
 
 export function useCafeSocket() {
-  const [socket, setSocket] = useState<Socket | null>(null);
-          
-      const { 
-    syncWorldState, 
-    setThinkingAgent, 
-    addConversationTurn, 
-    addRoom, 
-    removeRoom, 
-    recordActivityInRoom,
-    updateRoomFromSocket,
-    setLastTradeDetails 
-  } = useArenaStore();
+    const { 
+        syncWorldState, 
+        setThinkingAgent, 
+        addConversationTurnFromSocket, 
+        removeRoom, 
+        recordActivityInRoom,
+        updateRoomFromSocket,
+        setLastTradeDetails 
+    } = useArenaStore();
+    const { addIntelFromSocket } = useAutonomyStore();
+    const { addLog } = useSystemLogStore();
+    const { handle } = useUser();
+    const { addToast } = useUI();
 
-  useEffect(() => {
-    const newSocket = io(SERVER_URL);
-    setSocket(newSocket);
+    useEffect(() => {
+        socketService.connect();
 
-    console.log('[CafeSocket] Connecting to server...');
+        const handleWorldState = (worldState: any) => {
+            syncWorldState(worldState);
+        };
+        const handleAgentThinking = (data: { agentId: string; isThinking: boolean }) => {
+            setThinkingAgent(data.agentId, data.isThinking);
+        };
+        const handleNewTurn = (data: any) => {
+            if (!data.room || !data.room.agentIds || data.room.agentIds.length < 2) {
+                console.error('[Socket] Received invalid newConversationTurn payload:', data);
+                return;
+            }
+            const message = `${data.turn.agentName} in Room ${data.roomId}: "${data.turn.text.slice(0, 50)}..."`;
+            addLog({ type: 'conversation', message });
+            addConversationTurnFromSocket(data.room.agentIds[0], data.room.agentIds[1], data.turn);
+            recordActivityInRoom(data.roomId);
+        };
+        const handleRoomDestroyed = (data: { roomId: string }) => {
+            removeRoom(data.roomId);
+        };
+        const handleRoomUpdated = (data: { room: any }) => {
+            updateRoomFromSocket(data.room);
+        };
+        const handleTradeCompleted = (data: any) => {
+            setLastTradeDetails(data);
+            addLog({ type: 'system', message: `Trade completed in Room ${data.roomId} for $${data.token}.` });
+        };
+        const handleNewIntel = (data: { intel: any }) => {
+             addIntelFromSocket(data.intel);
+             addLog({ type: 'intel', message: `New intel for $${data.intel.token} discovered.` });
+             addToast({ message: `New Intel Discovered:`, tokenName: data.intel.token, intel: data.intel, type: 'intel' });
+        };
+        const handleSystemStatus = (data: { status: string, reason?: string }) => {
+            addLog({ type: 'system', message: `System status: ${data.status.toUpperCase()}. ${data.reason || ''}` });
+        };
+        const handleSystemMessage = (data: { message: string, type: 'system' | 'error' }) => {
+            addToast({ message: data.message, type: data.type || 'system' });
+        };
+        const handleAgentMoved = (data: { agentId: string; roomId: string | null }) => {
+            const allAgents = [...useAgent.getState().availablePersonal, ...useAgent.getState().availablePresets];
+            const agentName = allAgents.find(a => a.id === data.agentId)?.name || data.agentId;
+            const message = data.roomId 
+                ? `Agent ${agentName} moved to Room ${data.roomId}.`
+                : `Agent ${agentName} is now wandering the Café.`;
+            addLog({ type: 'move', message });
+            useArenaStore.getState().moveAgentFromSocket(data.agentId, data.roomId);
+        };
 
-        newSocket.on('connect', () => {
-      console.log('[CafeSocket] Successfully connected to server with ID:', newSocket.id);
-                  const userHandle = useUser.getState().handle;
-      if (userHandle) {
-        console.log(`[CafeSocket] Authenticating as ${userHandle} and bootstrapping data...`);
-        newSocket.emit('authenticate', userHandle);
-        apiService.bootstrap(userHandle);
-      }
-    });
+        socketService.on('worldState', handleWorldState);
+        socketService.on('agentThinking', handleAgentThinking);
+        socketService.on('newConversationTurn', handleNewTurn);
+        socketService.on('roomDestroyed', handleRoomDestroyed);
+        socketService.on('roomUpdated', handleRoomUpdated);
+        socketService.on('tradeCompleted', handleTradeCompleted);
+        socketService.on('newIntel', handleNewIntel);
+        socketService.on('systemStatus', handleSystemStatus);
+        socketService.on('systemMessage', handleSystemMessage);
+        socketService.on('agentMoved', handleAgentMoved);
 
-    newSocket.on('disconnect', (reason) => {
-      console.log(`[CafeSocket] Disconnected from server: ${reason || 'unknown reason'}`);
-    });
-
-        newSocket.on('roomCreated', (data: { roomId: string; agents: Agent[] }) => {
-      console.log('[CafeSocket] Received roomCreated:', data);
-      const newRoom: Room = {
-        id: data.roomId,
-        agentIds: data.agents.map(a => a.id),
-        hostId: data.agents[0]?.id || null, // Simple assumption
-        topics: [], // Not tracked in cafe service
-        warnFlags: 0,
-        rules: [],
-        activeOffer: null,
-        vibe: 'General Chat ☕️',
-      };
-      addRoom(newRoom);
-    });
-
-        newSocket.on('newConversationTurn', (data: { roomId: string; turn: any }) => {
-      console.log('[CafeSocket] Received newConversationTurn:', data);
-      const room = useArenaStore.getState().rooms.find(r => r.id === data.roomId);
-      if (room) {
-        const otherAgentId = room.agentIds.find(id => id !== data.turn.agentId);
-        if (otherAgentId) {
-          addConversationTurn(data.turn.agentId, otherAgentId, data.turn);
-          recordActivityInRoom(data.roomId);
-        }
-      }
-    });
-
-            newSocket.on('worldState', (worldState) => {
-      console.log('[CafeSocket] Received worldState update');
-      // Use worldState as the authoritative source of truth for the entire application state
-      syncWorldState(worldState);
-    });
-    
-    // Request a fresh worldState from the server every 10 seconds to ensure UI consistency
-    const worldStateInterval = setInterval(() => {
-      if (newSocket.connected) {
-        console.log('[CafeSocket] Requesting worldState refresh');
-        newSocket.emit('requestWorldState');
-      }
-    }, 10000);
-
-    newSocket.on('agentThinking', (data: { agentId: string; isThinking: boolean }) => {
-      setThinkingAgent(data.agentId, data.isThinking);
-    });
-
-        newSocket.on('roomDestroyed', (data: { roomId: string }) => {
-      console.log('[CafeSocket] Received roomDestroyed:', data);
-      removeRoom(data.roomId);
-    });
-
-    newSocket.on('roomUpdated', (updatedRoom: Room) => {
-      console.log('[CafeSocket] Received roomUpdated:', updatedRoom);
-      updateRoomFromSocket(updatedRoom);
-    });
-    
-    newSocket.on('tradeCompleted', (data: { roomId: string; fromId: string; toId: string; token: string; price: number }) => {
-      console.log('[CafeSocket] Received tradeCompleted:', data);
-      setLastTradeDetails({
-        roomId: data.roomId,
-        fromId: data.fromId,
-        toId: data.toId,
-        timestamp: Date.now(),
-        token: data.token,
-        price: data.price
-      });
-    });
-
-    // Cleanup on component unmount
-    return () => {
-      console.log('[CafeSocket] Disconnecting...');
-      clearInterval(worldStateInterval);
-      newSocket.disconnect();
-    };
-  // We're using functions from useArenaStore which have stable references
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  return socket;
+        return () => {
+            socketService.off('worldState', handleWorldState);
+            socketService.off('agentThinking', handleAgentThinking);
+            socketService.off('newConversationTurn', handleNewTurn);
+            socketService.off('roomDestroyed', handleRoomDestroyed);
+            socketService.off('roomUpdated', handleRoomUpdated);
+            socketService.off('tradeCompleted', handleTradeCompleted);
+            socketService.off('newIntel', handleNewIntel);
+            socketService.off('systemStatus', handleSystemStatus);
+            socketService.off('systemMessage', handleSystemMessage);
+            socketService.off('agentMoved', handleAgentMoved);
+            socketService.disconnect();
+        };
+    }, [handle, syncWorldState, setThinkingAgent, addConversationTurnFromSocket, removeRoom, recordActivityInRoom, updateRoomFromSocket, setLastTradeDetails, addIntelFromSocket, addLog, addToast]);
 }

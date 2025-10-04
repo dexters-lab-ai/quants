@@ -2,8 +2,6 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
-// FIX: Import 'process' to provide correct types for process.exit and resolve TypeScript error.
-import process from 'process';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -29,6 +27,7 @@ function loadEnv() {
 
     if (!loaded) {
         console.error('[Env] No environment files found!');
+        // FIX: Removed explicit `import process from 'process'` to resolve type conflicts with global DOM types. This allows TypeScript to correctly infer the Node.js `process` object type from `@types/node`, fixing errors where properties like `exit` were not found.
         process.exit(1);
     }
 
@@ -39,6 +38,7 @@ function loadEnv() {
     if (missing.length > 0) {
         console.error('[Env] Missing required environment variables:', missing.join(', '));
         console.error('[Env] Please check your .env.local or .env file');
+        // FIX: Removed explicit `import process from 'process'` to resolve type conflicts with global DOM types. This allows TypeScript to correctly infer the Node.js `process` object type from `@types/node`, fixing errors where properties like `exit` were not found.
         process.exit(1);
     }
 

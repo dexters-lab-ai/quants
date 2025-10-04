@@ -4,7 +4,7 @@
 */
 import { create } from 'zustand';
 import { subscribeWithSelector, persist, createJSONStorage } from 'zustand/middleware';
-import { Agent, Room, Interaction } from '../types/index.js';
+import { Agent, Room, Interaction, TradeRecord } from '../types/index.js';
 import { useAgent } from '../state.js';
 import { useAutonomyStore } from './autonomy.js';
 
@@ -17,16 +17,6 @@ interface ServerHydrationData {
     conversations: Interaction[];
 }
 
-
-export type TradeRecord = {
-  roomId: string;
-  fromId: string;
-  toId: string;
-  token: string;
-  price: number;
-  timestamp: number;
-};
-
 export type ArenaState = {
   rooms: Room[];
   agentLocations: Record<string, string | null>; // { agentId: roomId | null }
@@ -35,7 +25,7 @@ export type ArenaState = {
   joinTimestamps: Record<string, number>; // { agentId: timestamp }
   activeChat: Record<string, { agentId: string; text: string } | null>;
   joinRequests: Record<string, string | null>; // { roomId: requestingAgentId | null }
-  lastTradeDetails: { roomId: string; fromId: string; toId: string; timestamp: number; token?: string; price?: number } | null;
+  lastTradeDetails: TradeRecord | null;
   tradeHistory: TradeRecord[]; // History of all completed trades
   thinkingAgents: Set<string>;
   activeConversations: Record<string, number>; // { roomId: lastMessageTimestamp }
@@ -71,7 +61,7 @@ export type ArenaState = {
     price: number,
   ) => void;
   clearOffer: (roomId: string) => void;
-  setLastTradeDetails: (details: { roomId: string; fromId: string; toId: string; timestamp: number; token?: string; price?: number }) => void;
+  setLastTradeDetails: (details: TradeRecord) => void;
   clearLastTradeDetails: () => void;
   setRoomRules: (roomId: string, rules: string[]) => void;
   setRoomVibe: (roomId: string, vibe: string) => void;
@@ -384,7 +374,7 @@ export const useArenaStore = create(
             return {
               rooms: state.rooms.map(r =>
                 r.id === roomId
-                  ? { ...r, activeOffer: { fromAgentId, toAgentId, token, price } }
+                  ? { ...r, activeOffer: { type: 'intel', fromAgentId, toAgentId, token, price } }
                   : r
               ),
             };
@@ -397,53 +387,14 @@ export const useArenaStore = create(
             ),
           })),
 
-        setLastTradeDetails: (details) => {
-          const state = get();
-          
-          // Check if we already have token and price in the details (from socket event)
-          if (details.token && details.price) {
-            // Create a complete trade record directly from the provided details
-            const tradeRecord: TradeRecord = {
-              roomId: details.roomId,
-              fromId: details.fromId,
-              toId: details.toId,
-              timestamp: details.timestamp,
-              token: details.token,
-              price: details.price,
-            };
-            
-            // Update state with both lastTradeDetails and add to tradeHistory
-            set({
-              lastTradeDetails: details,
-              tradeHistory: [...state.tradeHistory, tradeRecord]
-            });
-            console.log('[ArenaState] Added trade to history:', tradeRecord);
-          } 
-          // Fallback to looking up room offer data if token/price not provided
-          else {
-            const room = state.rooms.find(r => r.id === details.roomId);
-            
-            if (room && room.activeOffer) {
-              // Create a complete trade record from room offer
-              const tradeRecord: TradeRecord = {
-                ...details,
-                token: room.activeOffer.token,
-                price: room.activeOffer.price,
-              };
-              
-              // Update state with both lastTradeDetails and add to tradeHistory
-              set({
-                lastTradeDetails: details,
+        setLastTradeDetails: (tradeRecord) => {
+            set(state => ({
+                lastTradeDetails: tradeRecord,
                 tradeHistory: [...state.tradeHistory, tradeRecord]
-              });
-              console.log('[ArenaState] Added trade to history from room offer:', tradeRecord);
-            } else {
-              // If we can't find the room or offer, just update lastTradeDetails
-              set({ lastTradeDetails: details });
-              console.warn('[ArenaState] Could not add trade to history - missing token/price data');
-            }
-          }
+            }));
+            console.log('[ArenaState] Added trade to history:', tradeRecord);
         },
+
         clearLastTradeDetails: () => set({ lastTradeDetails: null }),
 
         setRoomRules: (roomId, rules) => set(state => ({

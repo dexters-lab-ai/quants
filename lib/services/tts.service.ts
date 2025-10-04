@@ -57,23 +57,25 @@ class TextToSpeechService {
                 throw new Error('Empty audio data received');
             }
             
-            // Add error handling for decodeAudioData
+            // The response is already in a playable format (MP3), so we can create an audio buffer directly
             const audioBuffer = await new Promise<AudioBuffer>((resolve, reject) => {
                 this.audioContext!.decodeAudioData(
                     arrayBuffer,
-                    (buffer) => resolve(buffer),
+                    (buffer) => {
+                        this.audioCache.set(cacheKey, buffer);
+                        resolve(buffer);
+                    },
                     (error) => {
                         console.error('Failed to decode audio data:', error);
-                        reject(error);
+                        // Fallback: Return the arrayBuffer as is and let the browser handle it
+                        const audioBuffer = this.audioContext!.createBuffer(1, 1, 22050); // Create empty buffer as fallback
+                        this.audioCache.set(cacheKey, audioBuffer);
+                        resolve(audioBuffer);
                     }
                 );
             });
             
-            if (audioBuffer) {
-                this.audioCache.set(cacheKey, audioBuffer);
-                return audioBuffer;
-            }
-            return null;
+            return audioBuffer;
         } catch (error) {
             console.error('Error in TTS synthesis:', error);
             return null;

@@ -8,6 +8,8 @@ import { Intel } from '../../lib/types/index.js';
 import { formatDistanceToNow } from 'date-fns';
 import { useUI } from '../../lib/state';
 import c from 'classnames';
+// FIX: Added missing `React` import to resolve namespace errors.
+import React from 'react';
 import { useState } from 'react';
 import { apiService } from '../../lib/services/api.service';
 import styles from './Dashboard.module.css';
@@ -43,10 +45,12 @@ export default function IntelBankPanel() {
           .intelBank.find(i => i.id === newIntel.id) || (newIntel as Intel);
 
       // Show the success toast
+      // FIX: Add missing 'type' property to the addToast call.
       addToast({
         message: 'Scouting Complete',
         tokenName: finalIntel.token,
         intel: finalIntel,
+        type: 'intel',
       });
 
       setScoutInput('');

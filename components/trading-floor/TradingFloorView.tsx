@@ -1,8 +1,9 @@
 import { useMemo, useEffect, useState } from 'react';
-import { useArenaStore, TradeRecord } from '../../lib/state/arena';
+import { useArenaStore } from '../../lib/state/arena';
 import { useAgent, useUI } from '../../lib/state';
 import { format } from 'date-fns';
 import styles from './TradingFloor.module.css';
+import type { TradeRecord } from '../../lib/types';
 
 const AGENT_COLORS = [
   '#e74c3c', '#3498db', '#2ecc71', '#f1c40f', 
@@ -92,7 +93,8 @@ export default function TradingFloorView() {
                                     <span className={styles.offerToken}>${offer.token}</span>
                                     <span className={styles.offerPrice}>
                                         <span className="icon">redeem</span>
-                                        {offer.price.toLocaleString()} BOX
+                                        {/* FIX: Correctly access price based on the 'Offer' discriminated union type. */}
+                                        {offer.type === 'intel' ? offer.price.toLocaleString() : (offer.price_per_token * offer.quantity).toLocaleString()} BOX
                                     </span>
                                 </div>
                                 {seller && (

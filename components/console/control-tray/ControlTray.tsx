@@ -12,12 +12,11 @@ import useAudioInput from '../../../hooks/useAudioInput';
 import styles from './ControlTray.module.css';
 
 export default function ControlTray() {
-  // FIX: Removed unused `agentToEditId` from the `useUI` hook destructuring. This property was renamed to `agentDossierId` and is not used in this component.
   const { setChatContextToken, setIsAgentResponding } = useUI();
   const { setActivity } = useAutonomyStore();
   const { current: currentAgent } = useAgent();
   const { addConversationTurn } = useArenaStore();
-  const { name: userName } = useUser();
+  const { name: userName, handle } = useUser();
   const [textInput, setTextInput] = useState('');
   const [isResearching, setIsResearching] = useState(false);
 
@@ -82,8 +81,8 @@ export default function ControlTray() {
   const handleStartResearch = async () => {
     setIsResearching(true);
     try {
-      await apiService.startResearch(currentAgent.id);
-      // Optionally show a toast or confirmation
+      await apiService.startResearch(currentAgent.id, handle);
+      // Server will send a toast notification for confirmation
     } catch (error) { 
       console.error('Failed to start research:', error);
       // Optionally show an error toast

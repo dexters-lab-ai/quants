@@ -2,18 +2,19 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
 */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import Modal from '../Modal';
 import { useAgent, useUI, useUser, createNewAgent } from '../../lib/state';
 import { Agent } from '../../lib/types/index.js';
 import { AVAILABLE_VOICES, PRESET_AGENTS } from '../../lib/presets/agents';
 import { apiService } from '../../lib/services/api.service';
-import { VrmAvatarCanvas, VrmModel } from '../agents/VrmAvatar';
-import { formatDistanceToNow } from 'date-fns';
+import { VrmModel } from '../agents/VrmAvatar';
+import { format } from 'date-fns';
 import c from 'classnames';
 import styles from './Modals.module.css';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
+import { useArenaStore } from '../../lib/state/arena.js';
 
 const ProfileTab = ({ agent, onUpdate, onSave }: { agent: Agent, onUpdate: (updates: Partial<Agent>) => void, onSave: () => void }) => {
     const [isBrainstorming, setIsBrainstorming] = useState(false);
@@ -158,55 +159,127 @@ const ProfileTab = ({ agent, onUpdate, onSave }: { agent: Agent, onUpdate: (upda
     );
 };
 
-const ActivityLogTab = ({ agentId }: { agentId: string }) => {
-    const [data, setData] = useState<{ summary: string; logs: any[]; stats: any } | null>(null);
+const LedgerAndReportTab = ({ agentId }: { agentId: string }) => {
+    const [summary, setSummary] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const { tradeHistory } = useArenaStore();
+    const { availablePersonal, availablePresets } = useAgent();
+
+    const allAgents = useMemo(() => new Map([...availablePersonal, ...availablePresets].map(a => [a.id, a])), [availablePersonal, availablePresets]);
 
     useEffect(() => {
         const fetchActivity = async () => {
             setIsLoading(true);
             try {
-                const summaryData = await apiService.getAgentActivitySummary(agentId);
-                setData(summaryData);
+                // We only need the AI summary from this endpoint now
+                const { summary } = await apiService.getAgentActivitySummary(agentId);
+                setSummary(summary);
             } catch (error) {
                 console.error('Failed to fetch agent activity summary', error);
+                setSummary('Could not load AI-generated activity report.');
             }
             setIsLoading(false);
         };
         fetchActivity();
     }, [agentId]);
+    
+    const personalTradeHistory = useMemo(() => {
+        return tradeHistory
+            .filter(trade => trade.fromId === agentId || trade.toId === agentId)
+            .sort((a, b) => b.timestamp - a.timestamp);
+    }, [tradeHistory, agentId]);
 
     if (isLoading) {
-        return <p>Loading activity report...</p>;
-    }
-
-    if (!data) {
-        return <p>Could not load activity report.</p>;
+        return <p>Loading agent report...</p>;
     }
 
     return (
         <div className={styles.activityLogContainer}>
             <div className={styles.activitySummaryCard}>
-                <h4>End of Day Report</h4>
-                <pre className={styles.summaryText}>{data.summary}</pre>
+                <h4>AI Daily Report</h4>
+                <blockquote className={styles.summaryText}>{summary || 'No summary available.'}</blockquote>
             </div>
-            <div className={styles.activityLog}>
-                {data.logs.length === 0 ? <p>No activity recorded in the last 24 hours.</p> : (
-                    data.logs.map(log => (
-                        <div key={log._id} className={styles.activityItem}>
-                            <span className={styles.activityTimestamp}>{formatDistanceToNow(log.timestamp, { addSuffix: true })}</span>
-                            <span className={styles.activityType}>{log.type}</span>
-                            <p className={styles.activityDescription}>
-                                {log.description}
-                                {log.details && <span className={styles.activityDetails}> ({Object.entries(log.details).map(([k,v]) => `${k}: ${v}`).join(', ')})</span>}
-                            </p>
-                        </div>
-                    ))
+
+            <div className={styles.personalLedger}>
+                <h4>Transaction Ledger</h4>
+                {personalTradeHistory.length === 0 ? (
+                    <p className={styles.emptyLedger}>No trades recorded yet.</p>
+                ) : (
+                    <table className={styles.ledgerTable}>
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Action</th>
+                                <th>Asset</th>
+                                <th>Amount</th>
+                                <th>Counterparty</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {personalTradeHistory.map(trade => {
+                                const isBuy = trade.toId === agentId;
+                                const counterpartyId = isBuy ? trade.fromId : trade.toId;
+                                const counterparty = allAgents.get(counterpartyId);
+                                
+                                return (
+                                    <tr key={trade.timestamp}>
+                                        <td>{format(trade.timestamp, 'MMM d, h:mm a')}</td>
+                                        <td>
+                                            <span className={isBuy ? styles.actionBuy : styles.actionSell}>
+                                                {isBuy ? 'BUY' : 'SELL'}
+                                            </span>
+                                        </td>
+                                        <td className={styles.tokenCell}>{trade.type === 'intel' ? `Intel on $${trade.token}` : `$${trade.token}`}</td>
+                                        <td className={styles.priceCell}>{trade.type === 'token' ? `${trade.quantity.toLocaleString()} @` : ''} {trade.price.toLocaleString()} BOX</td>
+                                        <td>{counterparty?.name || 'Unknown'}</td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
                 )}
             </div>
         </div>
     );
 };
+
+const PortfolioTab = ({ agent }: { agent: Agent }) => {
+    const portfolioItems = Object.entries(agent.portfolio || {});
+
+    return (
+        <div className={styles.portfolioContainer}>
+            <div className={styles.portfolioSummary}>
+                <div className={styles.balanceCard}>
+                    <span className={styles.balanceLabel}>BOX Balance</span>
+                    <span className={styles.balanceValue}>{agent.boxBalance.toLocaleString()}</span>
+                </div>
+            </div>
+            <h4>Token Holdings</h4>
+            {portfolioItems.length === 0 ? (
+                <p className={styles.emptyLedger}>No tokens held in portfolio.</p>
+            ) : (
+                 <table className={styles.ledgerTable}>
+                    <thead>
+                        <tr>
+                            <th>Token</th>
+                            <th>Quantity</th>
+                            <th>Current Value (USD)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {portfolioItems.map(([token, quantity]) => (
+                            <tr key={token}>
+                                <td className={styles.tokenCell}>${token}</td>
+                                <td>{quantity.toLocaleString()}</td>
+                                <td>-</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            )}
+        </div>
+    );
+}
 
 export default function AgentDossierModal({ agentId }: { agentId: string }) {
     const { closeAgentDossier, isCreatingAgentInDossier } = useUI();
@@ -252,11 +325,13 @@ export default function AgentDossierModal({ agentId }: { agentId: string }) {
                 </div>
                 <div className={styles.modalTabs}>
                     <button className={c(styles.tabButton, { [styles.active]: activeTab === 'profile' })} onClick={() => setActiveTab('profile')}>Profile</button>
-                    <button className={c(styles.tabButton, { [styles.active]: activeTab === 'activity' })} onClick={() => setActiveTab('activity')} disabled={isCreatingAgentInDossier}>Activity Log</button>
+                    <button className={c(styles.tabButton, { [styles.active]: activeTab === 'portfolio' })} onClick={() => setActiveTab('portfolio')} disabled={isCreatingAgentInDossier}>Portfolio</button>
+                    <button className={c(styles.tabButton, { [styles.active]: activeTab === 'activity' })} onClick={() => setActiveTab('activity')} disabled={isCreatingAgentInDossier}>Ledger & Report</button>
                 </div>
                 <div className={styles.modalContent}>
                     {activeTab === 'profile' && <ProfileTab agent={formData} onUpdate={(updates) => setFormData(prev => prev ? {...prev, ...updates} : null)} onSave={handleSave} />}
-                    {activeTab === 'activity' && <ActivityLogTab agentId={formData.id} />}
+                    {activeTab === 'portfolio' && <PortfolioTab agent={formData} />}
+                    {activeTab === 'activity' && <LedgerAndReportTab agentId={formData.id} />}
                 </div>
             </div>
         </Modal>

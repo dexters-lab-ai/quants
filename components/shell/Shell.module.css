@@ -415,8 +415,17 @@
 }
 .toastIcon {
     font-size: 28px;
+}
+.toast.intel .toastIcon {
     color: var(--brand-cyan);
 }
+.toast.system .toastIcon {
+    color: var(--brand-purple);
+}
+.toast.error .toastIcon {
+    color: var(--brand-red);
+}
+
 .toastContent p {
     font-weight: 500;
 }

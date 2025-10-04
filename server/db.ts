@@ -1,6 +1,5 @@
 import { MongoClient, Db, Collection } from 'mongodb';
 import { Agent, User, Room, Interaction, Bounty, Intel, Transaction } from '../lib/types/index.js';
-import { config } from './config.js';
 
 export type ActivityLog = {
     agentId: string;
@@ -11,6 +10,10 @@ export type ActivityLog = {
 };
 
 const DB_NAME = process.env.MONGODB_DB_NAME || 'quants_cafe';
+const MONGO_URI = process.env.MONGODB_URI!;
+const RETRY_ATTEMPTS = 5;
+const RETRY_DELAY = 2000;
+
 
 let db: Db;
 let usersCollection: Collection<User>;
@@ -36,11 +39,12 @@ export const connectDB = async () => {
 
     isConnecting = true;
     connectionPromise = (async () => {
-        for (let attempt = 1; attempt <= config.mongodb.retryAttempts; attempt++) {
+        // FIX: Replaced direct usage of `config.mongodb` with `process.env` variables to align with the new centralized configuration management in `server/env.ts`. This simplifies dependency management and ensures consistent access to environment settings.
+        for (let attempt = 1; attempt <= RETRY_ATTEMPTS; attempt++) {
             try {
-                client = new MongoClient(config.mongodb.uri);
+                client = new MongoClient(MONGO_URI);
                 await client.connect();
-                db = client.db(config.mongodb.dbName);
+                db = client.db(DB_NAME);
                 
                 // Initialize collections
                 usersCollection = db.collection<User>('users');
@@ -56,10 +60,10 @@ export const connectDB = async () => {
                 return;
             } catch (error) {
                 console.error(`[DB] Connection attempt ${attempt} failed:`, error);
-                if (attempt === config.mongodb.retryAttempts) {
+                if (attempt === RETRY_ATTEMPTS) {
                     throw new Error('Failed to connect to MongoDB after multiple attempts');
                 }
-                await sleep(config.mongodb.retryDelay);
+                await sleep(RETRY_DELAY);
             }
         }
     })();

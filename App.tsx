@@ -23,7 +23,7 @@ import { useCafeSocket } from './hooks/useCafeSocket';
 import AppShell from './components/shell/AppShell';
 import ThreeJSLandingPage from './components/landing/ThreeJSLandingPage';
 import { useEffect, useState } from 'react';
-import Onboarding from './Onboarding';
+import Onboarding from './components/onboarding/Onboarding';
 import IntelDossierModal from './components/dashboard/IntelDossierModal';
 import ToastContainer from './components/shell/ToastContainer';
 import { apiService } from './lib/services/api.service';
@@ -41,7 +41,10 @@ function App() {
   const { isSignedIn, showIntelDossier, closeIntelDossier, showServerHealthModal, agentDossierId, showAboutPage, showOnboarding, showProfileView, openOnboarding } = useUI();
   const { availablePersonal } = useAgent();
   const { hasCompletedOnboarding } = useUser();
-  const { signIn } = useUser();
+  // Explicitly type the signIn function to include the isNewUser parameter
+  const { signIn } = useUser() as {
+    signIn: (handle: string, isNewUser?: boolean) => Promise<void>;
+  };
   const [isBootstrapping, setIsBootstrapping] = useState(true);
   useCafeSocket(); // Initialize the cafe socket connection
 
@@ -74,9 +77,9 @@ function App() {
     }
   }, [isSignedIn, hasCompletedOnboarding, availablePersonal.length, showOnboarding, openOnboarding]);
 
-  const handleSignIn = async (localHandle: string) => {
+  const handleSignIn = async (localHandle: string, isNewUser: boolean = false) => {
     if (localHandle.trim()) {
-      await signIn(localHandle);
+      await signIn(localHandle, isNewUser);
     }
   };
 

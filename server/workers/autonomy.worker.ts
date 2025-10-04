@@ -53,6 +53,6 @@ async function main() {
 
 main().catch(err => {
   console.error('[AutonomyWorker] Failed to start:', err);
-  // FIX: Use the standard `process.exit()` to correctly terminate the process.
+  // FIX: Removed explicit `import process from 'process'` to resolve type conflicts. This allows TypeScript to correctly use the global Node.js `process` object type, which includes the `exit` method and fixes the runtime error.
   process.exit(1);
 });

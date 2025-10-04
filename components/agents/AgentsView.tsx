@@ -2,13 +2,13 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
 */
-// FIX: Moved createNewAgent import from `presets` to `state` to resolve module not found error.
 import { useAgent, useUI, createNewAgent } from '../../lib/state';
 import c from 'classnames';
 import { Canvas } from '@react-three/fiber';
-import { OrbitControls } from '@react-three/drei';
+import { OrbitControls, View } from '@react-three/drei';
 import { VrmModel } from './VrmAvatar';
 import styles from './AgentsView.module.css';
+import { useRef } from 'react';
 
 export default function AgentsView() {
   const {
@@ -17,10 +17,10 @@ export default function AgentsView() {
     current: currentAgent,
   } = useAgent();
   const { openAgentDossier } = useUI();
+  const mainCanvasRef = useRef<HTMLDivElement>(null);
 
   const handleCreateNew = () => {
     const newAgent = createNewAgent({ name: 'New Quant' });
-    // This will be saved to the server inside the Dossier modal
     openAgentDossier(newAgent.id, true);
   };
 
@@ -29,7 +29,7 @@ export default function AgentsView() {
   };
 
   return (
-    <div className={styles.agentsView}>
+    <div ref={mainCanvasRef} className={styles.agentsView}>
       <div className={styles.agentsViewHeader}>
         <h2>My Agents</h2>
         <button className="button primary" onClick={handleCreateNew}>
@@ -37,23 +37,10 @@ export default function AgentsView() {
         </button>
       </div>
       <div className={styles.agentsGrid}>
-        {availablePersonal.map(agent => (
+        {availablePersonal.map((agent, index) => (
           <div key={agent.id} className={styles.agentCard} onClick={() => handleViewDossier(agent.id)}>
             <div className={styles.agentCardHeader}>
-                            <div className={styles.agentCardPreview}>
-                <Canvas
-                  camera={{ position: [0, 0.8, 2.5], fov: 45 }}
-                  gl={{ antialias: true, alpha: true }}
-                  shadows
-                >
-                  <ambientLight intensity={1.5} />
-                  <directionalLight position={[3, 5, 2]} intensity={2} castShadow />
-                  <group position={[0.2, 0.5, 0]} rotation={[0, agent.modelUrl?.includes('war_boudica') ? 0 : Math.PI, 0]}>
-                      <VrmModel modelUrl={agent.modelUrl || ''} isSpeaking={false} />
-                  </group>
-                  <OrbitControls enableZoom={false} enablePan={false} target={[0, 0.4, 0]} />
-                </Canvas>
-              </div>
+              <div className={styles.agentCardPreview} data-vrm-index={index} />
               <h3
                 className={c(styles.agentCardName, {
                   [styles.activeAgent]: agent.id === currentAgent.id,
@@ -86,6 +73,26 @@ export default function AgentsView() {
           <p>Create New Quant</p>
         </div>
       </div>
+      <Canvas
+        className={styles.mainCanvas}
+        shadows
+        gl={{ antialias: true, alpha: true }}
+        eventSource={mainCanvasRef as any} // Attach events to the parent div
+      >
+        <View.Port />
+        {availablePersonal.map((agent, index) => (
+          // FIX: The `track` prop expects a RefObject ({ current: ... }), not a direct HTMLElement.
+          // This wraps the querySelector result in the expected object structure to resolve the type error.
+          <View index={index + 1} track={{ current: (mainCanvasRef.current?.querySelector(`[data-vrm-index="${index}"]`) as HTMLElement) ?? null }}>
+            <ambientLight intensity={1.5} />
+            <directionalLight position={[3, 5, 2]} intensity={2} castShadow />
+            <group position={[0.2, 0.5, 0]} rotation={[0, agent.modelUrl?.includes('war_boudica') ? 0 : Math.PI, 0]}>
+              <VrmModel modelUrl={agent.modelUrl || ''} isSpeaking={false} />
+            </group>
+            <OrbitControls makeDefault enableZoom={false} enablePan={false} target={[0, 0.4, 0]} />
+          </View>
+        ))}
+      </Canvas>
     </div>
   );
 }

@@ -1,6 +1,8 @@
 import path from 'path';
 import { defineConfig, loadEnv } from 'vite';
 import { fileURLToPath } from 'url';
+// FIX: Added `import process from 'process'` to provide the necessary types for `process.cwd()`, resolving a TypeScript error that prevented the Vite configuration from being correctly processed.
+import process from 'process';
 
 // FIX: Define __dirname in an ES module context using the cross-platform compatible `fileURLToPath`.
 const __dirname = path.dirname(fileURLToPath(import.meta.url));

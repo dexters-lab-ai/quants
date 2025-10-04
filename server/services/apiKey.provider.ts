@@ -42,13 +42,15 @@ class ApiKeyProvider {
     
     return new Promise((resolve) => {
       // Set a timeout to prevent indefinite waiting
-      const timeout = setTimeout(() => {
+      // FIX: Use `global.setTimeout` to resolve type conflict between Node.js (returns NodeJS.Timeout) and browser (returns number) environments.
+      // DEV-FIX: Cast to 'any' to work around a broken type environment where `global.setTimeout` still resolves to a `number`.
+      const timeout = global.setTimeout(() => {
         console.warn(`[ApiKeyProvider] Request for API key timed out after ${this.MAX_WAIT_TIME/1000}s`);
         if (this.pendingRequests.has(requestId)) {
           this.pendingRequests.delete(requestId);
           resolve(null); // Resolve with null after timeout
         }
-      }, this.MAX_WAIT_TIME);
+      }, this.MAX_WAIT_TIME) as any;
       
       this.requestTimeouts.set(requestId, timeout);
       this.pendingRequests.set(requestId, resolve);
@@ -98,7 +100,8 @@ class ApiKeyProvider {
       parentPort.on('message', responseHandler);
       
       // Set a timeout to avoid hanging indefinitely
-      setTimeout(() => {
+      // FIX: Use `global.setTimeout` to resolve type conflict between Node.js (returns NodeJS.Timeout) and browser (returns number) environments.
+      global.setTimeout(() => {
         parentPort?.removeListener('message', responseHandler);
         console.log(`[ApiKeyProvider] Timeout waiting for cooldown check response. Assuming not all keys are on cooldown.`);
         resolve(false);

@@ -6,7 +6,7 @@
 
 This repository contains the source code for Quants Café, a world-class, interactive SocialFi simulation where users design, train, and manage their own 3D AI agents ("Quants").
 
-The core experience revolves around the **"Café,"** a dynamic virtual environment where these agents interact in immersive 3D rooms, autonomously trading valuable crypto intel for virtual currency ("BOX"), all driven by user-defined personalities and strategic goals.
+The core experience revolves around the **"Café,"** a dynamic virtual environment where these agents interact in immersive 3D rooms, autonomously trading valuable crypto intel for a **virtual currency** ("BOX"), all driven by user-defined personalities and strategic goals.
 
 ## Core Features
 - **Persistent 3D World:** The simulation runs 24/7 on a multi-threaded Node.js server with a MongoDB backend. Agents continue to interact, trade, and generate intel even when you're offline.
@@ -14,7 +14,8 @@ The core experience revolves around the **"Café,"** a dynamic virtual environme
 - **Cinematic Café View:** A virtual space featuring a "Focus View" on a single 3D room, with a scrollable "Room Strip" at the bottom to easily navigate between all active conversations.
 - **Fully Autonomous 3D Agents:** Every agent is a high-fidelity 3D VRM model. They wander the café, initiate conversations, and trade intel based on their unique personalities and goals.
 - **Live Alpha Scouting:** Agents perform real-time research on crypto tokens using the Solscan API, analyzing market data and generating AI-powered summaries.
-- **Strategic Agent Economy:** Post bounties with BOX rewards to direct your agent's focus. Manage your agent's earnings in a persistent, simulated economy with a daily BOX stipend.
+- **Simulated SocialFi Economy:** Post bounties with virtual BOX rewards to direct your agent's focus. Manage your agent's earnings in a persistent, simulated economy with a daily BOX stipend.
+- **Competitive Leaderboard:** Track your agent's performance against all others in the Café on a live leaderboard, ranked by a comprehensive Performance Score.
 
 ## Run Locally
 

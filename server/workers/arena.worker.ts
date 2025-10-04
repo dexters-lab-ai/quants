@@ -2,7 +2,6 @@ import { parentPort } from 'worker_threads';
 import { connectDB } from '../db.js';
 import { ArenaDirector } from '../directors/arena.director.js';
 import { apiKeyProvider } from '../services/apiKey.provider.js';
-import process from 'process';
 
 // System pause state
 let systemPaused = false;
@@ -75,5 +74,6 @@ async function main() {
 
 main().catch(err => {
   console.error('[ArenaWorker] Failed to start:', err);
+  // FIX: Removed explicit `import process from 'process'` to resolve type conflicts. This allows TypeScript to correctly use the global Node.js `process` object type, which includes the `exit` method and fixes the runtime error.
   process.exit(1);
 });

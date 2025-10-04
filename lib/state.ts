@@ -16,7 +16,7 @@ export const useUser = create(
   persist<
     {
       signIn: (handle: string) => Promise<void>;
-      connectWallet: (address: string) => Promise<void>;
+      connectWallet: (address: string) => Promise<{ success: boolean, address?: string }>;
       disconnectWallet: () => Promise<void>;
       setUserApiKey: (key: string) => Promise<void>;
       setName: (name: string) => void;
@@ -43,7 +43,7 @@ export const useUser = create(
         await apiService.bootstrap(handleWithAt);
       },
       connectWallet: async (address: string) => {
-        await apiService.connectWallet(address);
+        return await apiService.connectWallet(address);
       },
       disconnectWallet: async () => {
         await apiService.disconnectWallet();
@@ -97,7 +97,9 @@ export const createNewAgent = (properties?: Partial<Agent>): Agent => {
         topics: preset.topics || properties.topics || ['Web3', 'AI', 'Startups'],
         wishlist: preset.wishlist || properties.wishlist || ['$WIF', '$BONK'],
         // Ensure templateId is not carried over
-        templateId: undefined
+        templateId: undefined,
+        boxBalance: 500,
+        portfolio: {},
       };
     }
   }
@@ -116,6 +118,9 @@ export const createNewAgent = (properties?: Partial<Agent>): Agent => {
     isShilling: false,
     shillInstructions: 'Shill the $QUANTS token...',
     modelUrl: properties?.modelUrl || DEFAULT_VRM_URL,
+    // FIX: Add missing required 'boxBalance' and 'portfolio' properties to align with the 'Agent' type.
+    boxBalance: 500,
+    portfolio: {},
     ...properties,
   };
 };
@@ -199,8 +204,22 @@ export const useAgent = create(
 /**
  * UI
  */
-export type UIView = 'dashboard' | 'arena' | 'mail' | 'bounty' | 'agents' | 'trading-floor';
-export type Toast = { id: number; message: string; tokenName: string; intel: Intel; };
+// FIX: Added 'leaderboard' to the UIView type to support the new leaderboard view.
+export type UIView = 'dashboard' | 'arena' | 'mail' | 'bounty' | 'agents' | 'trading-floor' | 'leaderboard';
+export type Toast = { 
+  id: number; 
+  message: string; 
+  type: 'intel' | 'system' | 'error';
+  tokenName?: string; 
+  intel?: Intel; 
+};
+
+// FIX: Added and exported ShareModalData type for the leaderboard sharing feature.
+export type ShareModalData = {
+  agent: Agent;
+  rank: number;
+  score: number;
+};
 
 export const useUI = create<{
   showProfileView: boolean;
@@ -242,6 +261,10 @@ export const useUI = create<{
   closeOnboarding: () => void;
   initialArenaFocus: string | null;
   setInitialArenaFocus: (roomId: string | null) => void;
+  // FIX: Added state and actions for the share modal.
+  shareModalData: ShareModalData | null;
+  openShareModal: (data: ShareModalData) => void;
+  closeShareModal: () => void;
 }>(set => ({
   showProfileView: false,
   setShowProfileView: (show: boolean) => set({ showProfileView: show }),
@@ -282,6 +305,10 @@ export const useUI = create<{
   closeOnboarding: () => set({ showOnboarding: false }),
   initialArenaFocus: null,
   setInitialArenaFocus: roomId => set({ initialArenaFocus: roomId }),
+  // FIX: Added state and actions for the share modal.
+  shareModalData: null,
+  openShareModal: data => set({ shareModalData: data }),
+  closeShareModal: () => set({ shareModalData: null }),
 }));
 
 /**

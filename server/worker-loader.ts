@@ -1,12 +1,11 @@
 import { Worker, WorkerOptions } from 'node:worker_threads';
 import path from 'node:path';
-// FIX: Import 'process' to provide correct types for process.platform and resolve TypeScript error.
-import process from 'process';
 
 // Get the directory name in an ESM-compatible way
 const currentDir = (() => {
   const fileUrl = new URL(import.meta.url).pathname;
   // On Windows, the path might start with a forward slash
+  // FIX: Removed explicit `import process from 'process'` to resolve type conflicts. This allows TypeScript to correctly use the global Node.js `process` object type, which includes the `platform` property and fixes the error.
   const normalizedPath = process.platform === 'win32' && fileUrl.startsWith('/')
     ? fileUrl.slice(1)
     : fileUrl;

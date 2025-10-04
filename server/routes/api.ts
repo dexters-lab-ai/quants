@@ -16,7 +16,6 @@ import { GoogleGenAI } from '@google/genai';
 import { alphaService } from '../services/alpha.service.js';
 import { Worker } from 'worker_threads';
 import { apiKeyService } from '../services/apiKey.service.js';
-import https from 'https';
 
 const router = Router();
 
@@ -57,6 +56,101 @@ async function getAgentActivitySummary(agentId: string, apiKey: string) {
 
 export default (arenaWorker: Worker, autonomyWorker: Worker) => {
     
+    // POST /api/user/check-handle
+    router.post('/user/check-handle', async (req, res) => {
+        const { handle } = req.body;
+        if (!handle) {
+            return res.status(400).json({ message: 'Handle is required' });
+        }
+        const existingUser = await usersCollection.findOne({ handle });
+        res.json({ 
+            available: !existingUser,
+            isNewUser: !existingUser
+        });
+    });
+
+    // POST /api/user/register
+    router.post('/user/register', async (req, res) => {
+        console.log('[API][Register] Registration request received:', { 
+            body: req.body,
+            ip: req.ip,
+            headers: req.headers
+        });
+        
+        try {
+            const { handle, name = '' } = req.body;
+            
+            if (!handle) {
+                console.error('[API][Register] Error: Handle is required');
+                return res.status(400).json({ message: 'Handle is required' });
+            }
+
+            // Check if handle already exists
+            console.log(`[API][Register] Checking if handle exists: ${handle}`);
+            const existingUser = await usersCollection.findOne({ handle });
+            
+            if (existingUser) {
+                console.error(`[API][Register] Error: Handle '${handle}' is already taken`);
+                return res.status(400).json({ message: 'Handle is already taken' });
+            }
+
+            // Create new user with timestamps as numbers
+            const timestamp = Date.now();
+            const newUser: User = {
+                handle,
+                name,
+                info: '',
+                hasCompletedOnboarding: false,
+                lastSeen: timestamp,
+                solanaWalletAddress: null,
+                userApiKey: null,
+                createdAt: timestamp,
+                updatedAt: timestamp
+            };
+
+            console.log('[API][Register] Creating new user:', JSON.stringify(newUser, null, 2));
+            const result = await usersCollection.insertOne(newUser);
+            
+            if (!result.acknowledged || !result.insertedId) {
+                throw new Error('Failed to insert user into database');
+            }
+            
+            console.log(`[API][Register] Successfully registered user: ${handle} with ID: ${result.insertedId}`);
+            
+            // Return the user data without sensitive information
+            const userResponse = { ...newUser, _id: result.insertedId };
+            delete userResponse.userApiKey;
+            
+            res.status(201).json({ 
+                success: true, 
+                user: userResponse 
+            });
+            
+        } catch (error) {
+            const errorMessage = error instanceof Error ? error.message : 'Unknown error during registration';
+            console.error('[API][Register] Registration error:', errorMessage, error);
+            res.status(500).json({ 
+                success: false, 
+                message: 'Registration failed',
+                error: errorMessage 
+            });
+        }
+    });
+
+    // POST /api/user/recover-by-wallet
+    router.post('/user/recover-by-wallet', async (req, res) => {
+        const { walletAddress } = req.body;
+        if (!walletAddress) {
+            return res.status(400).json({ message: 'Wallet address is required' });
+        }
+        const user = await usersCollection.findOne({ solanaWalletAddress: walletAddress });
+        if (user) {
+            res.json({ handle: user.handle });
+        } else {
+            res.status(404).json({ message: 'No account found for this wallet address.' });
+        }
+    });
+
     // POST /api/bootstrap
     router.post('/bootstrap', async (req, res) => {
         const { handle } = req.body;
@@ -148,6 +242,8 @@ export default (arenaWorker: Worker, autonomyWorker: Worker) => {
             shillInstructions: Joi.string().required(),
             modelUrl: Joi.string().required(),
             templateId: Joi.string().optional(),
+            boxBalance: Joi.number().required(),
+            portfolio: Joi.object().required(),
         });
 
         const { error, value: agentData } = agentSchema.validate(req.body);
@@ -190,6 +286,8 @@ export default (arenaWorker: Worker, autonomyWorker: Worker) => {
             isShilling: Joi.boolean(),
             shillInstructions: Joi.string(),
             modelUrl: Joi.string(),
+            boxBalance: Joi.number(),
+            portfolio: Joi.object(),
             // Allow empty updates
         });
 
@@ -378,8 +476,15 @@ export default (arenaWorker: Worker, autonomyWorker: Worker) => {
     // POST /api/agents/:agentId/start-research
     router.post('/agents/:agentId/start-research', (req, res) => {
         const { agentId } = req.params;
-        console.log(`[API] Received research request for agent: ${agentId}`);
+        const { handle } = req.body; // User handle for targeted feedback
+        
         autonomyWorker.postMessage({ type: 'researchForAgent', payload: { agentId } });
+        
+        // Provide immediate feedback to the user who requested it
+        if (handle) {
+            arenaWorker.postMessage({ type: 'socketEmit', event: 'systemMessage', room: handle, payload: { type: 'system', message: `Research task initiated for agent.` } });
+        }
+
         res.json({ success: true, message: 'Agent research task initiated.' });
     });
 
@@ -391,7 +496,7 @@ export default (arenaWorker: Worker, autonomyWorker: Worker) => {
     });
 
     // TTS Proxy Route
-    router.get('/tts', (req, res) => {
+    router.get('/tts', async (req, res) => {
         const { text, voice } = req.query;
         if (!text || typeof text !== 'string') {
             return res.status(400).send('Missing text parameter');
@@ -399,14 +504,31 @@ export default (arenaWorker: Worker, autonomyWorker: Worker) => {
 
         const googleTtsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(text)}&tl=${voice || 'en-US'}&client=tw-ob`;
 
-        https.get(googleTtsUrl, { headers: { 'User-Agent': 'stagefright/1.2 (Linux;Android 5.0)' } }, (proxyRes) => {
-            res.writeHead(proxyRes.statusCode || 200, proxyRes.headers);
-            proxyRes.pipe(res);
-        }).on('error', (e) => {
-            console.error(`[TTS Proxy] Error: ${e.message}`);
+        try {
+            const proxyRes = await fetch(googleTtsUrl, {
+                headers: { 'User-Agent': 'stagefright/1.2 (Linux;Android 5.0)' }
+            });
+
+            if (!proxyRes.ok) {
+                throw new Error(`Failed to fetch TTS audio: ${proxyRes.statusText}`);
+            }
+
+            res.writeHead(proxyRes.status, Object.fromEntries(proxyRes.headers.entries()));
+            proxyRes.body?.pipeTo(new WritableStream({
+                write(chunk) {
+                    res.write(chunk);
+                },
+                close() {
+                    res.end();
+                }
+            }));
+        } catch (e) {
+            const message = e instanceof Error ? e.message : String(e);
+            console.error(`[TTS Proxy] Error: ${message}`);
             res.status(500).send('Failed to fetch TTS audio');
-        });
+        }
     });
+
 
     return router;
 };

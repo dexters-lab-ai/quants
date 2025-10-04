@@ -18,12 +18,14 @@ import AgentDossierModal from '../modals/AgentDossierModal';
 import HelpModal from '../modals/HelpModal';
 import styles from './Shell.module.css';
 import TradingFloorView from '../trading-floor/TradingFloorView';
+import LeaderboardView from '../leaderboard/LeaderboardView';
+import ShareModal from '../modals/ShareModal';
 
 /**
  * The main application shell for authenticated users.
  */
 export default function AppShell() {
-  const { view, listeningOnRoomId, showRoomDetailModal, agentDossierId, showHelpModal } = useUI();
+  const { view, listeningOnRoomId, showRoomDetailModal, agentDossierId, showHelpModal, shareModalData } = useUI();
   const { claimDailyStipend } = useWalletStore();
   const { lastSeen, setLastSeen } = useUser();
   const [showWelcomeBack, setShowWelcomeBack] = useState(false);
@@ -53,6 +55,7 @@ export default function AppShell() {
         {view === 'agents' && <AgentsView />}
         {view === 'arena' && <ArenaView />}
         {view === 'trading-floor' && <TradingFloorView />}
+        {view === 'leaderboard' && <LeaderboardView />}
         {view === 'mail' && <MailView />}
         {view === 'bounty' && <BountyBoardView />}
       </div>
@@ -60,6 +63,7 @@ export default function AppShell() {
       {showRoomDetailModal && <RoomDetailModal />}
       {agentDossierId && <AgentDossierModal agentId={agentDossierId} />}
       {showHelpModal && <HelpModal />}
+      {shareModalData && <ShareModal data={shareModalData} />}
       {showWelcomeBack && (
         <WelcomeBackModal
           timeAwayMs={Date.now() - (lastSeen || Date.now())}

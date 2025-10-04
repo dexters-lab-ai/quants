@@ -98,6 +98,14 @@ export default function Sidebar() {
           <span className="icon">storefront</span>
         </button>
         <button
+          className={c(styles.sidebarButton, { [styles.active]: view === 'leaderboard' })}
+          onClick={() => setView('leaderboard')}
+          aria-label="Leaderboard"
+          data-tooltip="Leaderboard"
+        >
+          <span className="icon">leaderboard</span>
+        </button>
+        <button
           className={c(styles.sidebarButton, { [styles.active]: view === 'bounty' })}
           onClick={() => setView('bounty')}
           aria-label="Bounty Board"

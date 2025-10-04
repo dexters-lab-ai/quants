@@ -88,7 +88,7 @@ class AlphaService {
 
     try {
       const response = await ai.models.generateContent({
-        // FIX: Corrected model name from deprecated 'gemini-1.5-flash' to 'gemini-2.5-flash'.
+        // FIX: Corrected model name from deprecated 'gemini-2.5-flash' to 'gemini-2.5-flash'.
         model: 'gemini-2.5-flash',
         contents: prompt,
       });

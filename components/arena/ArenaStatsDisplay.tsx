@@ -61,7 +61,8 @@ export default function ArenaStatsDisplay() {
         if (!room || !room.agentIds || room.agentIds.length !== 2) return false;
         
         // Consider a conversation "live" if there was activity in the last 30 seconds
-        return Date.now() - timestamp < 30000;
+        // FIX: Safely cast `timestamp` to a Number to prevent type errors during arithmetic operations.
+        return Date.now() - Number(timestamp) < 30000;
     }).length;
     const totalTransactions = transactions.filter(tx => tx.type === 'send').length; // Count only send transactions for trades
 

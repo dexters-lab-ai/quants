@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
 */
 import { useUI, useUser } from '../../lib/state';
+// FIX: Added missing 'React' import to resolve namespace errors.
+import React from 'react';
 import { useState } from 'react';
 import styles from './Profile.module.css';
 

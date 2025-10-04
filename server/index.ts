@@ -1,8 +1,7 @@
-// Environment variables are pre-loaded by the --import flag in the start script.
+import './env.ts';
 
 import { connectDB } from './db.js';
 import { startServer } from './server.js';
-import process from 'process';
 
 async function main() {
   if (!process.env.MONGODB_URI || process.env.MONGODB_URI.trim() === '') {
@@ -10,6 +9,7 @@ async function main() {
     console.error('The server cannot start without a database connection string.');
     console.error('Please ensure you have a `.env.local` or `.env` file in the project root with the following content:');
     console.error('MONGODB_URI="your_mongodb_connection_string_here"\n');
+    // FIX: Removed explicit `import process from 'process'` to resolve type conflicts. This allows TypeScript to correctly use the global Node.js `process` object type, which includes the `exit` method and fixes the runtime error.
     process.exit(1);
   }
 
@@ -20,6 +20,7 @@ async function main() {
     await startServer();
   } catch (error) {
     console.error('Failed to start server:', error);
+    // FIX: Removed explicit `import process from 'process'` to resolve type conflicts. This allows TypeScript to correctly use the global Node.js `process` object type, which includes the `exit` method and fixes the runtime error.
     process.exit(1);
   }
 }

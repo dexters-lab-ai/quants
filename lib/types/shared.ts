@@ -21,6 +21,9 @@ export type Agent = {
   shillInstructions?: string;
   modelUrl?: string;
   templateId?: string; // Used when creating a new agent from a preset template
+  boxBalance: number;
+  portfolio: Record<string, number>;
+  isPreset?: boolean; // Indicates if this is a preset agent (not user-created)
 };
 
 export interface User {
@@ -36,6 +39,22 @@ export interface User {
   updatedAt: number;
 }
 
+export type Offer = {
+  fromAgentId: string;
+  toAgentId: string;
+} & ({
+  type: 'intel';
+  token: string;
+  price: number;
+} | {
+  type: 'token';
+  action: 'BUY' | 'SELL';
+  token: string;
+  quantity: number;
+  price_per_token: number;
+});
+
+
 export type Room = {
   id: string;
   agentIds: string[];
@@ -43,12 +62,7 @@ export type Room = {
   topics: string[];
   warnFlags: number;
   rules: string[];
-  activeOffer: {
-    fromAgentId: string;
-    toAgentId: string;
-    token: string;
-    price: number;
-  } | null;
+  activeOffer: Offer | null;
   vibe: string;
 };
 
@@ -123,3 +137,19 @@ export type Transaction = {
   timestamp: number;
   ownerHandle?: string;
 };
+
+export type TradeRecord = {
+  roomId: string;
+  fromId: string; // The seller
+  toId: string;   // The buyer
+  timestamp: number;
+} & ({
+  type: 'intel';
+  token: string;
+  price: number; // total price
+} | {
+  type: 'token';
+  token: string;
+  quantity: number;
+  price: number; // total price
+});

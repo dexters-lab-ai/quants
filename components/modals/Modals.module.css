@@ -266,11 +266,11 @@
     transform: translateX(20px);
 }
 
-/* --- Activity Log in Dossier --- */
+/* --- Ledger & Report Tab in Dossier --- */
 .activityLogContainer {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 24px;
 }
 .activitySummaryCard {
     background: linear-gradient(135deg, var(--Neutral-20), var(--Neutral-10));
@@ -290,46 +290,89 @@
     line-height: 1.6;
     white-space: pre-wrap; /* Render markdown line breaks */
     font-family: inherit;
+    border-left: 3px solid var(--Neutral-30);
+    padding-left: 16px;
+    margin: 0;
 }
-.activityLog {
+.personalLedger {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    height: 300px;
-    overflow-y: auto;
-    background-color: var(--Neutral-10);
-    padding: 12px;
-    border-radius: 8px;
+    gap: 12px;
 }
-.activityItem {
-    padding: 8px;
-    border-radius: 6px;
-    background-color: var(--Neutral-05);
-    border: 1px solid var(--Neutral-20);
-    font-size: 13px;
-}
-.activityTimestamp {
-    font-size: 11px;
-    color: var(--Neutral-60);
-    flex-shrink: 0;
-    margin-right: 12px;
-}
-.activityType {
-    font-weight: bold;
-    text-transform: uppercase;
-    font-size: 10px;
-    letter-spacing: 0.5px;
+.personalLedger h4 {
+    font-size: 16px;
+    font-weight: 500;
     color: var(--brand-yellow);
-    margin-right: 12px;
 }
-.activityDescription {
-    color: var(--Neutral-80);
-    flex-grow: 1;
+.emptyLedger {
+    color: var(--Neutral-60);
+    text-align: center;
+    padding: 20px;
 }
-.activityDetails {
-    color: var(--Neutral-50);
-    font-style: italic;
-    margin-left: 4px;
+.ledgerTable {
+    width: 100%;
+    border-collapse: collapse;
+}
+.ledgerTable th, .ledgerTable td {
+    padding: 10px 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--Neutral-20);
+    font-size: 14px;
+}
+.ledgerTable th {
+    color: var(--Neutral-60);
+    font-weight: 500;
+    font-size: 12px;
+}
+.ledgerTable .actionBuy {
+    color: var(--brand-green);
+    font-weight: bold;
+}
+.ledgerTable .actionSell {
+    color: var(--brand-red);
+    font-weight: bold;
+}
+.ledgerTable .tokenCell {
+    color: var(--brand-cyan);
+    font-weight: 500;
+}
+.ledgerTable .priceCell {
+    color: var(--brand-yellow);
+}
+
+/* --- NEW: Portfolio Tab --- */
+.portfolioContainer {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+.portfolioContainer h4 {
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--brand-cyan);
+}
+.portfolioSummary {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 16px;
+}
+.balanceCard {
+    background: linear-gradient(135deg, var(--Neutral-20), var(--Neutral-10));
+    border: 1px solid var(--Neutral-30);
+    border-radius: 12px;
+    padding: 20px;
+    text-align: center;
+}
+.balanceCard .balanceLabel {
+    font-size: 14px;
+    color: var(--Neutral-60);
+}
+.balanceCard .balanceValue {
+    font-size: 28px;
+    font-weight: bold;
+    color: var(--brand-yellow);
+    margin-top: 4px;
+    display: block;
 }
 
 
@@ -489,6 +532,77 @@
 .helpModal p { line-height: 1.6; color: var(--Neutral-80); margin-bottom: 8px; }
 .helpModal strong { color: var(--Neutral-90); font-weight: 500; }
 .helpModal li { list-style: disc; margin-left: 20px; margin-bottom: 8px; color: var(--Neutral-80); }
+
+/* --- NEW: Share Modal --- */
+.shareModal .modalHeader h2 { color: var(--brand-cyan); }
+.shareImageContainer {
+    width: 400px;
+    height: 500px;
+    background: linear-gradient(160deg, #4a1e82 0%, #1b9d99 100%);
+    border-radius: 16px;
+    overflow: hidden;
+    position: relative;
+    color: white;
+    font-family: var(--font-family);
+}
+.shareVrmContainer {
+    position: absolute;
+    inset: 0;
+}
+.shareInfoOverlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px;
+    background: linear-gradient(to top, rgba(0,0,0,0.8) 0%, transparent 50%);
+}
+.shareAgentName {
+    margin-top: auto;
+    font-size: 28px;
+    font-weight: 500;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+}
+.shareRank {
+    font-size: 48px;
+    font-weight: bold;
+    color: var(--brand-yellow);
+    text-shadow: 0 0 10px var(--brand-yellow);
+}
+.shareScore {
+    font-size: 18px;
+    color: var(--Neutral-80);
+}
+.shareFooter {
+    margin-top: 24px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    color: var(--Neutral-60);
+}
+
+.generatedImageView {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+}
+.generatedImageView img {
+    max-width: 100%;
+    border-radius: 12px;
+    border: 1px solid var(--Neutral-30);
+}
+.shareActions {
+    display: flex;
+    gap: 12px;
+}
+.shareInstructions {
+    font-size: 12px;
+    color: var(--Neutral-60);
+    text-align: center;
+}
 
 @media (max-width: 768px) {
     .modal {

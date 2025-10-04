@@ -10,7 +10,7 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { Html, Text, useTexture } from '@react-three/drei';
 import { useArenaStore } from '../../lib/state/arena';
 // FIX: Imported `Interaction` and `Room` types from their canonical source in `lib/types` instead of from the state store to resolve module export errors.
-import { Interaction, Room as RoomType } from '../../lib/types/index.js';
+import { Interaction, Offer, Room as RoomType } from '../../lib/types/index.js';
 import { Agent } from '../../lib/types/index.js';
 import { useAgent } from '../../lib/state';
 import RenderOnView from '../agents/RenderOnView';
@@ -29,25 +29,6 @@ const WALLPAPER_URLS = [
     '/textures/wall_pattern5.png', '/textures/wall_pattern6.png',
     '/textures/wall_pattern7.png',
 ];
-
-const SkyWindowMaterial = () => {
-  const texture = useMemo(() => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 128;
-    canvas.height = 128;
-    const context = canvas.getContext('2d');
-    if (context) {
-      const gradient = context.createLinearGradient(0, 0, 0, 128);
-      gradient.addColorStop(0, '#87CEEB'); // Sky Blue
-      gradient.addColorStop(1, '#B0E0E6'); // Powder Blue
-      context.fillStyle = gradient;
-      context.fillRect(0, 0, 128, 128);
-    }
-    return new THREE.CanvasTexture(canvas);
-  }, []);
-
-  return <meshBasicMaterial map={texture} toneMapped={false} />;
-};
 
 function getAgentById(id: string, allAgents: Agent[]): Agent | undefined {
   return allAgents.find(agent => agent.id === id);
@@ -68,9 +49,17 @@ const ThinkingIndicator = () => {
   );
 };
 
-const HolographicOffer = ({ text }: { text: string }) => {
+const HolographicOffer = ({ offer }: { offer: Offer }) => {
   const ref = useRef<any>(null);
   useFrame(({ clock }) => { if (ref.current) { ref.current.fillOpacity = 0.5 + 0.5 * Math.sin(clock.getElapsedTime() * 5); } });
+
+  let text = '';
+  if (offer.type === 'intel') {
+      text = `INTEL ON $${offer.token}\n@ ${offer.price} BOX`;
+  } else if (offer.type === 'token') {
+      text = `${offer.action} ${offer.quantity} $${offer.token}\n@ ${offer.price_per_token} BOX`;
+  }
+
   return (
     <Text ref={ref} position={[0, 0.6, 0]} fontSize={0.25} color="#1abc9c" anchorX="center" anchorY="middle" material-toneMapped={false}>
       {text}
@@ -120,13 +109,13 @@ function RoomScene({ room }: RoomSceneProps) {
         } else {
             setLatestTurn(null);
         }
-    }, [agentConversations, room.agentIds]);
+    }, [agentConversations, room.agentIds, lastSyncTimestamp]);
     
     // Effect to update the offer key when a trade offer changes
     // This ensures the holographic offer animation resets when a new offer is made
     useEffect(() => {
         if (room.activeOffer) {
-            const newOfferKey = `${room.activeOffer.token}-${room.activeOffer.price}-${Date.now()}`;
+            const newOfferKey = `${room.activeOffer.type}-${room.activeOffer.token}-${(room.activeOffer as any).price || (room.activeOffer as any).price_per_token}-${Date.now()}`;
             setOfferKey(newOfferKey);
         } else {
             setOfferKey("");
@@ -135,17 +124,16 @@ function RoomScene({ room }: RoomSceneProps) {
 
     return (
         <Suspense fallback={null}>
-            <ambientLight intensity={1.2} />
+            <ambientLight intensity={2.0} />
             <directionalLight position={[0, 8, 5]} intensity={3} castShadow shadow-mapSize-width={1024} shadow-mapSize-height={1024}/>
-            <rectAreaLight width={4} height={0.5} intensity={15} color={vibeColor} position={[-2.5, -0.7, 2]} rotation-x={-Math.PI / 2} rotation-y={0.5} />
-            <rectAreaLight width={4} height={0.5} intensity={15} color={vibeColor} position={[2.5, -0.7, 2]} rotation-x={-Math.PI / 2} rotation-y={-0.5}/>
+            <rectAreaLight width={8} height={2} intensity={20} color={vibeColor} position={[0, -0.9, 0]} rotation-x={-Math.PI / 2} />
 
             <mesh position={[0, -1.0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
                 <planeGeometry args={[10, 8]} />
                 <meshStandardMaterial color="#333333" />
             </mesh>
             
-            <group position={[0, 1.2, -4]} rotation-x={0}>
+            <group position={[0, 1.2, -4]}>
                 <mesh receiveShadow castShadow>
                     <boxGeometry args={[10, 4, 0.2]} />
                     <meshStandardMaterial map={wallpaper} roughness={0.8} />
@@ -153,7 +141,7 @@ function RoomScene({ room }: RoomSceneProps) {
                 {/* Windows */}
                 <mesh position={[-2.5, 0.8, 0.11]} renderOrder={1}>
                     <planeGeometry args={[1.5, 1]} />
-                    <SkyWindowMaterial />
+                    <meshStandardMaterial color="#87CEEB" emissive="#87CEEB" emissiveIntensity={0.5} toneMapped={false} />
                 </mesh>
                  <mesh position={[-2.5, 0.8, 0.1]}>
                     <boxGeometry args={[1.6, 1.1, 0.05]} />
@@ -161,7 +149,7 @@ function RoomScene({ room }: RoomSceneProps) {
                 </mesh>
                 <mesh position={[2.5, 0.8, 0.11]} renderOrder={1}>
                     <planeGeometry args={[1.5, 1]} />
-                    <SkyWindowMaterial />
+                    <meshStandardMaterial color="#87CEEB" emissive="#87CEEB" emissiveIntensity={0.5} toneMapped={false} />
                 </mesh>
                  <mesh position={[2.5, 0.8, 0.1]}>
                     <boxGeometry args={[1.6, 1.1, 0.05]} />
@@ -197,7 +185,7 @@ function RoomScene({ room }: RoomSceneProps) {
                 <meshStandardMaterial color="#ffffff" roughness={0.1} metalness={0.2} />
             </mesh>
 
-            {room.activeOffer && <HolographicOffer key={offerKey} text={`$${room.activeOffer.token}\n@ ${room.activeOffer.price} BOX`} />}
+            {room.activeOffer && <HolographicOffer key={offerKey} offer={room.activeOffer} />}
             
             
             {roomAgents.map((agent, index) => {
@@ -237,7 +225,7 @@ export default function RoomCard({ room, userAgent }: RoomCardProps) {
         <div className={styles.roomCard}>
             <RenderOnView placeholder={placeholder}>
                 <div className={styles.roomCardCanvas}>
-                    <Canvas shadows camera={{ position: [0, 1.5, 4.2], fov: 50 }}>
+                    <Canvas shadows camera={{ position: [0, 1.0, 4.5], fov: 45 }}>
                         <RoomScene room={room} />
                     </Canvas>
                 </div>

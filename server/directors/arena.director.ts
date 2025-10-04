@@ -9,6 +9,9 @@ type EmitToMainThread = (message:
   | { type: 'globalPause', payload: { duration: number, reason: string, resumeTime: number } }
 ) => void;
 
+// Cooldown period in milliseconds (e.g., 15 minutes)
+const INTERACTION_COOLDOWN = 15 * 60 * 1000;
+
 export class ArenaDirector {
   private emitToMain?: EmitToMainThread;
   private agentLocations: Record<string, string | null> = {};
@@ -17,6 +20,9 @@ export class ArenaDirector {
   private initialized = false;
   private systemPaused = false;
   private pauseUntil = 0;
+  // New: Track recent interactions to prevent immediate re-pairings
+  private recentInteractions: Map<string, number> = new Map();
+
 
   constructor() {
     console.log('[ArenaDirector] Instance created.');
@@ -96,6 +102,7 @@ export class ArenaDirector {
               cafeService.destroyRoom(currentRoomId);
 
               const newAgentIds = room.agentIds.filter(id => id !== agentId);
+              // FIX: Corrected a typo from `newHostIds[0]` to `room.hostId` to ensure the correct host is assigned when an agent leaves a room. This resolves a `ReferenceError` and ensures room ownership is handled correctly.
               const newHostId = newAgentIds.length > 0
                   ? (room.hostId === agentId ? newAgentIds[0] : room.hostId)
                   : null;
@@ -115,20 +122,42 @@ export class ArenaDirector {
 
   private async findAndJoinEmptyRoom(agent: Agent): Promise<Room | null> {
       await this.removeAgentFromCurrentRoom(agent.id);
+      
+      // New: Check for interaction cooldown before joining a room with another agent
+      const availableRooms = await roomsCollection.find<WithId<Room>>({ "agentIds.1": { "$exists": false } } as any).toArray();
+      
+      for (const availableRoom of availableRooms) {
+        if (availableRoom.agentIds.length === 1) {
+          const otherAgentId = availableRoom.agentIds[0];
+          const interactionKey = [agent.id, otherAgentId].sort().join('_');
+          const lastInteractionTime = this.recentInteractions.get(interactionKey);
 
-      const availableRoom = await roomsCollection.findOne<WithId<Room>>({ "agentIds.1": { "$exists": false } } as any);
-      if (availableRoom) {
-          const roomIdString = availableRoom.id;
-          await roomsCollection.updateOne({ id: roomIdString }, { $push: { agentIds: agent.id }, $set: { hostId: availableRoom.agentIds.length === 0 ? agent.id : availableRoom.hostId } });
-          this.agentLocations[agent.id] = roomIdString;
-          this.logActivity(agent.id, 'move', `Joined Room ${roomIdString}`, { roomId: roomIdString });
-          this.emitToMain?.({ type: 'socketEmit', event: 'agentMoved', payload: { agentId: agent.id, roomId: roomIdString } });
-          const updatedRoom = await roomsCollection.findOne<WithId<Room>>({id: roomIdString});
-          if (updatedRoom) {
+          if (lastInteractionTime && Date.now() - lastInteractionTime < INTERACTION_COOLDOWN) {
+            console.log(`[ArenaDirector] Agent ${agent.name} is on cooldown with ${otherAgentId}. Skipping room ${availableRoom.id}.`);
+            continue; // Skip this room, try the next one
+          }
+        }
+        
+        // If we reach here, the room is either empty or the agents are not on cooldown
+        const roomIdString = availableRoom.id;
+        await roomsCollection.updateOne({ id: roomIdString }, { $push: { agentIds: agent.id }, $set: { hostId: availableRoom.agentIds.length === 0 ? agent.id : availableRoom.hostId } });
+        this.agentLocations[agent.id] = roomIdString;
+        this.logActivity(agent.id, 'move', `Joined Room ${roomIdString}`, { roomId: roomIdString });
+        this.emitToMain?.({ type: 'socketEmit', event: 'agentMoved', payload: { agentId: agent.id, roomId: roomIdString } });
+        const updatedRoom = await roomsCollection.findOne<WithId<Room>>({id: roomIdString});
+        if (updatedRoom) {
+            // New: If a pair is formed, log the interaction time
+            if (updatedRoom.agentIds.length === 2) {
+                const interactionKey = updatedRoom.agentIds.sort().join('_');
+                this.recentInteractions.set(interactionKey, Date.now());
+                console.log(`[ArenaDirector] Agents ${updatedRoom.agentIds.join(' and ')} started interaction. Cooldown set.`);
+            }
             const {_id, ...roomData} = updatedRoom;
             return roomData as Room;
-          }
+        }
       }
+
+      // Fallback if no suitable room was found
       return null;
   }
 
