@@ -118,8 +118,8 @@ export default (arenaWorker: Worker, autonomyWorker: Worker) => {
             console.log(`[API][Register] Successfully registered user: ${handle} with ID: ${result.insertedId}`);
             
             // Return the user data without sensitive information
-            const userResponse = { ...newUser, _id: result.insertedId };
-            delete userResponse.userApiKey;
+            const { userApiKey, ...userWithoutKey } = newUser as any;
+            const userResponse = { ...userWithoutKey, _id: result.insertedId };
             
             res.status(201).json({ 
                 success: true, 
