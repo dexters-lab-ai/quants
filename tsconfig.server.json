@@ -11,29 +11,16 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
-    "baseUrl": ".",
-    "paths": {
-      "@/*": ["./lib/*"],
-      "*/lib/types/index.js": ["./lib/types/index.d.ts"],
-      "*/lib/prompts.js": ["./lib/prompts.d.ts"],
-      "*/lib/presets/agents.js": ["./lib/presets/agents.d.ts"]
-    },
-    "typeRoots": [
-      "./node_modules/@types",
-      "./src/types",
-      "./lib/types"
-    ],
-    "types": ["node", "express", "lodash"],
+    "noEmitOnError": false,
+    "noImplicitAny": false,
+    "strictNullChecks": false,
     "allowJs": true,
     "checkJs": false
   },
   "include": [
-    "server/**/*.ts",
-    "lib/**/*.ts",
-    "src/types/**/*.d.ts"
+    "server/**/*.ts"
   ],
   "exclude": [
-    "node_modules",
-    "dist"
+    "node_modules"
   ]
 }

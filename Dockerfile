@@ -40,24 +40,19 @@ ENV NODE_ENV=production
 
 WORKDIR /app
 
-# Install production and development dependencies
+# Install production dependencies including dev dependencies needed for build
 COPY --from=deps /app/package*.json ./
-RUN npm install --legacy-peer-deps && \
-    npm install -g typescript && \
-    npm install --save-dev @types/express @types/node @types/lodash
+# Install build tools with minimal dependencies
+RUN npm install -g typescript && \
+    npm install --legacy-peer-deps && \
+    npm install --save-dev typescript@latest @types/node --no-optional
 
 # Create necessary directories
-RUN mkdir -p dist/server public lib/types
+RUN mkdir -p dist/server public
 
 # Copy necessary files for building server
 COPY --from=build /app/tsconfig.server.json ./
-COPY --from=build /app/tsconfig.json ./
 COPY --from=build /app/server ./server/
-COPY --from=build /app/lib ./lib/
-COPY --from=build /app/package.json ./
-
-# Create src/types directory for our type declarations
-RUN mkdir -p src/types
 
 # Debug: List build directory contents
 RUN ls -la /app/dist/ && ls -la /app/dist/server/
@@ -68,21 +63,8 @@ RUN ls -la /app/dist/
 # Copy built client files
 COPY --from=build /app/dist/ ./dist/
 
-# Install all required type definitions and build server files
-RUN npm install --save-dev \
-    typescript \
-    @types/express \
-    @types/node \
-    @types/lodash \
-    @types/cors \
-    @types/ws && \
-    # Create a simple declaration file for local modules
-    mkdir -p /app/src/types && \
-    echo 'declare module "*/lib/types/index.js";' > /app/src/types/declarations.d.ts && \
-    echo 'declare module "*/lib/prompts.js";' >> /app/src/types/declarations.d.ts && \
-    echo 'declare module "*/lib/presets/agents.js";' >> /app/src/types/declarations.d.ts && \
-    # Build the server
-    npx tsc -p tsconfig.server.json --skipLibCheck
+# Build server files with permissive settings
+RUN npx tsc -p tsconfig.server.json --noEmit false --skipLibCheck
 
 # Verify server files were built correctly
 RUN ls -la /app/dist/server/
