@@ -14,13 +14,13 @@ export default {
       NODE_ENV: "development",
       PORT: 3001,
       HOST: "0.0.0.0",
-      NODE_OPTIONS: "--experimental-modules --loader tsx"
+      NODE_OPTIONS: "--experimental-modules --import tsx"
     },
     env_production: {
       NODE_ENV: "production",
       PORT: 3001,
       HOST: "0.0.0.0",
-      NODE_OPTIONS: "--experimental-modules --loader tsx"
+      NODE_OPTIONS: "--experimental-modules --import tsx"
     },
     error_file: "./logs/error.log",
     out_file: "./logs/out.log",

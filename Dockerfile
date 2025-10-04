@@ -79,4 +79,4 @@ EXPOSE 3001
 HEALTHCHECK --interval=30s --timeout=3s --start-period=30s --retries=3 CMD curl -f http://localhost:3001/api/health || exit 1
 
 # Start the application using PM2 with ES modules support
-CMD ["sh", "-c", "NODE_OPTIONS='--experimental-modules --loader tsx' ./node_modules/.bin/pm2-runtime start ecosystem.config.mjs --env production"]
+CMD ["sh", "-c", "NODE_OPTIONS='--experimental-modules --import=tsx' ./node_modules/.bin/pm2-runtime start ecosystem.config.mjs --env production"]
