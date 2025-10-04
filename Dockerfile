@@ -27,6 +27,9 @@ FROM deps AS build
 
 WORKDIR /app
 
+# Create public directory if it doesn't exist
+RUN mkdir -p public
+
 # Run the build
 RUN npm run build
 
@@ -41,10 +44,17 @@ WORKDIR /app
 COPY --from=deps /app/package*.json ./
 RUN npm install --omit=dev --legacy-peer-deps
 
+# Create necessary directories
+RUN mkdir -p dist server public
+
 # Copy built files from build stage
-COPY --from=build /app/dist ./dist
-COPY --from=build /app/server ./server
-COPY --from=build /app/public ./public
+COPY --from=build /app/dist/ ./dist/
+COPY --from=build /app/server/ ./server/
+RUN if [ -d "/app/public" ]; then \
+      cp -r /app/public/ ./public/; \
+    else \
+      mkdir -p ./public; \
+    fi
 COPY --from=build /app/ecosystem.config.cjs ./
 
 # Create a non-root user
@@ -59,5 +69,5 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
 # Expose the port
 EXPOSE 3000
 
-# Start the application
+# Start the application using PM2
 CMD ["npx", "pm2-runtime", "start", "ecosystem.config.cjs"]
