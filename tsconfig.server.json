@@ -1,30 +1,15 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "esModuleInterop": true,
     "skipLibCheck": true,
-    "skipDefaultLibCheck": true,
-    "allowSyntheticDefaultImports": true,
-    "forceConsistentCasingInFileNames": true,
-    "strict": false,
-    "noImplicitAny": false,
-    "strictNullChecks": false,
-    "noUnusedLocals": false,
-    "noUnusedParameters": false,
-    "noFallthroughCasesInSwitch": false,
-    "noEmitOnError": false,
+    "outDir": "./dist/server",
+    "rootDir": ".",
+    "strict": true,
     "resolveJsonModule": true,
     "allowJs": true,
-    "checkJs": false,
-    "outDir": "./dist/server",
-    "rootDir": "./",
-    "baseUrl": ".",
-    "paths": {
-      "*": ["node_modules/*", "lib/*"]
-    },
     "types": ["node"],
     "typeRoots": [
       "./node_modules/@types"
@@ -36,8 +21,6 @@
   ],
   "exclude": [
     "node_modules",
-    "dist",
-    "**/*.test.ts",
-    "**/*.spec.ts"
+    "dist"
   ]
 }
