@@ -3,7 +3,7 @@
     "target": "ES2022",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "module": "NodeNext",
-    "moduleResolution": "node",
+    "moduleResolution": "NodeNext",
     "esModuleInterop": true,
     "skipLibCheck": true,
     "skipDefaultLibCheck": true,
@@ -25,16 +25,14 @@
     "paths": {
       "*": ["node_modules/*", "lib/*"]
     },
-    "types": ["node", "vite/client"],
+    "types": ["node"],
     "typeRoots": [
-      "./node_modules/@types",
-      "./src/types"
+      "./node_modules/@types"
     ]
   },
   "include": [
     "server/**/*",
-    "lib/**/*",
-    "src/**/*"
+    "lib/**/*"
   ],
   "exclude": [
     "node_modules",
