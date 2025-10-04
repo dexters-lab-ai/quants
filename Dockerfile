@@ -19,7 +19,7 @@ RUN npm install --legacy-peer-deps
 # Force install rollup for the correct platform
 RUN npm install --legacy-peer-deps @rollup/rollup-linux-x64-musl
 
-# Copy the rest of the application
+# Copy the rest of the application including lib directory
 COPY . .
 
 # ---- Build Stage ----
@@ -27,8 +27,12 @@ FROM deps AS build
 
 WORKDIR /app
 
-# Create public directory if it doesn't exist
-RUN mkdir -p public
+# Create necessary directories
+RUN mkdir -p public && \
+    mkdir -p dist/lib
+
+# Copy lib directory for build
+COPY --from=deps /app/lib ./lib/
 
 # Run the build
 RUN npm run build
@@ -60,13 +64,18 @@ RUN ls -la /app/dist/ && ls -la /app/dist/server/
 # First, verify what's in the build stage's dist directory
 RUN ls -la /app/dist/
 
-# Copy built client files and lib directory
+# Copy built files and lib directory with proper permissions
 COPY --from=build /app/dist/ ./dist/
-RUN mkdir -p ./lib
 COPY --from=build /app/lib/ ./lib/
 
+# Ensure proper permissions
+RUN chmod -R 755 ./lib
+
 # Build server files with very permissive settings
-RUN npx tsc -p tsconfig.server.json --noEmit false --skipLibCheck --noUnusedLocals false --noUnusedParameters false --noFallthroughCasesInSwitch false || echo "TypeScript compilation had errors but continuing build"
+RUN echo "Current directory: $(pwd)" && \
+    echo "Contents of lib directory:" && ls -la ./lib/ && \
+    echo "Contents of lib/types:" && ls -la ./lib/types/ 2>/dev/null || echo "lib/types not found" && \
+    npx tsc -p tsconfig.server.json --noEmit false --skipLibCheck --noUnusedLocals false --noUnusedParameters false --noFallthroughCasesInSwitch false --moduleResolution node || echo "TypeScript compilation had errors but continuing build"
 
 # Verify server files were built correctly
 RUN ls -la /app/dist/server/
