@@ -42,7 +42,8 @@ WORKDIR /app
 
 # Install production dependencies including dev dependencies needed for build
 COPY --from=deps /app/package*.json ./
-RUN npm install --legacy-peer-deps
+RUN npm install --legacy-peer-deps && \
+    npm install -g typescript
 
 # Create necessary directories
 RUN mkdir -p dist/server public
@@ -60,8 +61,9 @@ RUN ls -la /app/dist/
 # Copy built client files
 COPY --from=build /app/dist/ ./dist/
 
-# Build server files in the final stage to ensure they're in the right place
-RUN npm run build:server
+# Install TypeScript and build server files in the final stage
+RUN npm install typescript --save-dev && \
+    npx tsc -p tsconfig.server.json
 
 # Verify server files were built correctly
 RUN ls -la /app/dist/server/
