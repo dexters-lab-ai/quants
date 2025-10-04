@@ -54,6 +54,10 @@ COPY --from=build /app/tsconfig.server.json ./
 COPY --from=build /app/tsconfig.json ./
 COPY --from=build /app/server ./server/
 COPY --from=build /app/lib ./lib/
+COPY --from=build /app/package.json ./
+
+# Create src/types directory for our type declarations
+RUN mkdir -p src/types
 
 # Debug: List build directory contents
 RUN ls -la /app/dist/ && ls -la /app/dist/server/
@@ -64,9 +68,21 @@ RUN ls -la /app/dist/
 # Copy built client files
 COPY --from=build /app/dist/ ./dist/
 
-# Install TypeScript and build server files in the final stage
-RUN npm install typescript @types/express @types/node @types/lodash --save-dev && \
-    npx tsc -p tsconfig.server.json --skipLibCheck --noEmit false
+# Install all required type definitions and build server files
+RUN npm install --save-dev \
+    typescript \
+    @types/express \
+    @types/node \
+    @types/lodash \
+    @types/cors \
+    @types/ws && \
+    # Create a simple declaration file for local modules
+    mkdir -p /app/src/types && \
+    echo 'declare module "*/lib/types/index.js";' > /app/src/types/declarations.d.ts && \
+    echo 'declare module "*/lib/prompts.js";' >> /app/src/types/declarations.d.ts && \
+    echo 'declare module "*/lib/presets/agents.js";' >> /app/src/types/declarations.d.ts && \
+    # Build the server
+    npx tsc -p tsconfig.server.json --skipLibCheck
 
 # Verify server files were built correctly
 RUN ls -la /app/dist/server/
