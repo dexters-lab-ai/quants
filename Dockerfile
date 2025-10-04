@@ -40,24 +40,31 @@ ENV NODE_ENV=production
 
 WORKDIR /app
 
-# Install production dependencies only
+# Install production dependencies including dev dependencies needed for build
 COPY --from=deps /app/package*.json ./
-RUN npm install --omit=dev --legacy-peer-deps
+RUN npm install --legacy-peer-deps
 
 # Create necessary directories
-RUN mkdir -p dist server public
+RUN mkdir -p dist/server public
+
+# Copy necessary files for building server
+COPY --from=build /app/tsconfig.server.json ./
+COPY --from=build /app/server ./server/
 
 # Debug: List build directory contents
 RUN ls -la /app/dist/ && ls -la /app/dist/server/
 
-# Copy built files from build stage
+# First, verify what's in the build stage's dist directory
+RUN ls -la /app/dist/
+
+# Copy built client files
 COPY --from=build /app/dist/ ./dist/
 
-# Ensure the server directory exists
-RUN mkdir -p ./dist/server
+# Build server files in the final stage to ensure they're in the right place
+RUN npm run build:server
 
-# Copy only the built server files (not the source files)
-COPY --from=build /app/dist/server/ ./dist/server/
+# Verify server files were built correctly
+RUN ls -la /app/dist/server/
 
 # Create public directory and copy contents without recursion
 RUN mkdir -p ./public && \
@@ -83,8 +90,10 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
 # Expose the port
 EXPOSE 3000
 
-# List the server directory for debugging
-RUN ls -la /app/dist/ && ls -la /app/dist/server/
+# Verify final directory structure
+RUN echo "Final dist directory:" && ls -la /app/dist/ && \
+    echo -e "\nServer directory:" && ls -la /app/dist/server/ && \
+    echo -e "\nCurrent directory:" && pwd && ls -la
 
 # Start the application using PM2 with ESM support
 CMD ["node", "--experimental-modules", "--es-module-specifier-resolution=node", "--no-warnings", "node_modules/pm2/bin/pm2-runtime", "start", "ecosystem.config.mjs"]
