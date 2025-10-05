@@ -5,7 +5,7 @@ export default {
   apps: [{
     name: "quants-cafe",
     cwd: "/app",
-    script: "tsx",
+    script: "./node_modules/.bin/tsx",
     args: "dist/server/index.js",
     interpreter: "node",
     instances: 1,
@@ -13,14 +13,12 @@ export default {
     env: {
       NODE_ENV: "development",
       PORT: 3001,
-      HOST: "0.0.0.0",
-      NODE_OPTIONS: "--experimental-modules --import tsx"
+      HOST: "0.0.0.0"
     },
     env_production: {
       NODE_ENV: "production",
       PORT: 3001,
-      HOST: "0.0.0.0",
-      NODE_OPTIONS: "--experimental-modules --import tsx"
+      HOST: "0.0.0.0"
     },
     error_file: "./logs/error.log",
     out_file: "./logs/out.log",
