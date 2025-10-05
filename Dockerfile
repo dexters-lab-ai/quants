@@ -63,11 +63,7 @@ COPY --from=build /app/server ./server
 COPY --from=build /app/lib ./lib
 COPY --from=build /app/ecosystem.config.mjs ./
 COPY --from=build /app/tsconfig*.json ./
-
-# Create logs directory and set permissions
-RUN mkdir -p /app/logs && \
-    chown -R node:node /app && \
-    chmod -R 755 /app/dist /app/lib /app/logs
+COPY --from=build /app/package*.json ./
 
 # Switch to non-root user
 USER node

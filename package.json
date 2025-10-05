@@ -13,7 +13,7 @@
     "build:server": "tsc --project tsconfig.server.json --moduleResolution bundler --outDir dist/server",
     "copy:server": "mkdir -p dist/server && (cp -r server/*.json dist/server/ 2>/dev/null || true) && (cp -r server/routes dist/server/ 2>/dev/null || true) && (cp -r server/services dist/server/ 2>/dev/null || true) && (cp -r server/db.js dist/server/ 2>/dev/null || true)",
     "build:types": "tsc --emitDeclarationOnly --project tsconfig.server.json --outDir dist/server",
-    "start:prod": "NODE_ENV=production NODE_OPTIONS='--experimental-modules --import=tsx' tsx server/index.ts",
+    "start:prod": "NODE_ENV=production NODE_OPTIONS='--experimental-modules --import=tsx' tsx dist/server/index.js",
     "build": "npm run build:client && npm run build:server && npm run copy:server && npm run build:types",
     "preview": "vite preview",
     "start": "node --import=tsx server/index.ts",
