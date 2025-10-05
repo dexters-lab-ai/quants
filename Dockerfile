@@ -17,7 +17,7 @@ RUN apk add --no-cache \
 RUN echo "Build time: $(date)" > /tmp/build_time.txt
 
 # Install dependencies with legacy peer deps and ignore scripts
-RUN npm install --legacy-peer-deps --ignore-scripts
+RUN npm cache clean --force && npm install --legacy-peer-deps --ignore-scripts
 
 # Install rollup for the correct platform
 RUN npm install --legacy-peer-deps @rollup/rollup-linux-x64-musl
