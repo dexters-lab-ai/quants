@@ -13,10 +13,8 @@ RUN apk add --no-cache \
     libusb-dev \
     curl
 
-WORKDIR /app
-
-# Copy package files first to leverage Docker layer caching
-COPY package*.json ./
+# Add a cache-busting layer that always runs
+RUN echo "Build time: $(date)" > /tmp/build_time.txt
 
 # Install dependencies with legacy peer deps and ignore scripts
 RUN npm install --legacy-peer-deps --ignore-scripts
