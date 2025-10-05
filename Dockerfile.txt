@@ -59,11 +59,7 @@ RUN npm install --omit=dev --legacy-peer-deps --ignore-scripts
 # Copy built files and configuration
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/public ./public
-COPY --from=build /app/server ./server
-COPY --from=build /app/lib ./lib
 COPY --from=build /app/ecosystem.config.mjs ./
-COPY --from=build /app/tsconfig*.json ./
-COPY --from=build /app/package*.json ./
 
 # Switch to non-root user
 USER node

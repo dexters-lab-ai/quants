@@ -5,8 +5,8 @@ export default {
   apps: [{
     name: "quants-cafe",
     cwd: "/app",
-    script: "npm",
-    args: "run start:prod",
+    script: "tsx",
+    args: "dist/server/index.js",
     interpreter: "node",
     instances: 1,
     exec_mode: "fork",
