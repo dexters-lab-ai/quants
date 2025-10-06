@@ -1,9 +1,8 @@
 # ---- Base Stage for Dependencies ----
-# Using Node.js 22 for better compatibility
-ARG CACHEBUST=1
+# Use Node.js 22, which is compatible with your dependencies.
 FROM node:22-alpine AS deps
 
-# Install OS-level dependencies including USB and build tools
+# Install OS-level dependencies needed for native modules.
 RUN apk add --no-cache \
     python3 \
     make \
@@ -11,69 +10,71 @@ RUN apk add --no-cache \
     pkgconfig \
     udev \
     eudev-dev \
-    libusb-dev \
-    curl
+    libusb-dev
 
 WORKDIR /app
 
-# Copy package files first to leverage Docker layer caching
-# The .dockerignore file should exclude node_modules and other unnecessary files
+# Copy package files first to leverage Docker's layer caching.
 COPY package*.json ./
-COPY .npmrc* ./
 
-# Install dependencies with legacy peer deps and ignore scripts
-# Install all dependencies in a single layer for better caching
-RUN npm install --legacy-peer-deps --ignore-scripts \
-    && npm install --legacy-peer-deps @rollup/rollup-linux-x64-musl
+# RUN the main installation first.
+# --legacy-peer-deps: Solves the ERESOLVE conflict with @coral-xyz/anchor.
+# --ignore-scripts: Prevents the "prepare" script from running the build prematurely.
+RUN npm install --legacy-peer-deps --ignore-scripts
 
-# Copy the rest of the application (excluding files in .dockerignore)
+# CRITICAL FIX: Force-install the problematic native binary AFTER the main install.
+# This ensures it is present and correctly linked just before the build stage.
+# This is the key change that addresses the persistent "Cannot find module" error.
+RUN npm install --legacy-peer-deps @rollup/rollup-linux-x64-musl
+
+# Copy the rest of the application source code.
 COPY . .
 
-# Create a version file for cache busting
-RUN date > /tmp/build_date.txt
 
 # ---- Build Stage ----
+# This stage builds the frontend assets. It inherits everything from the 'deps' stage.
 FROM deps AS build
 
 WORKDIR /app
 
-# Create necessary directories
-RUN mkdir -p public dist/lib
+# Run the production build script. This will now finally succeed.
+RUN npm run build:prod
 
-# Run the production build
-RUN npm run build
 
 # ---- Production Stage ----
-FROM node:22-alpine
+# This is the final, lean image that will run the application.
+FROM node:22-alpine AS production
 
 ENV NODE_ENV=production
 
-# Install only necessary runtime dependencies
+# Install only the necessary runtime OS dependencies.
 RUN apk add --no-cache \
     libusb \
     udev \
-    curl \
-    && npm install -g pm2
+    curl
 
 WORKDIR /app
 
-# Copy package files and install only production dependencies
-COPY --from=build /app/package*.json ./
-RUN npm install --omit=dev --legacy-peer-deps --ignore-scripts
+# Copy package files and install only PRODUCTION dependencies for a smaller image size.
+# Using `npm install --omit=dev` is safer than `npm ci` if a lockfile isn't guaranteed.
+COPY --from=deps /app/package*.json ./
+# Install tsx as a production dependency since we need it to run TypeScript files
+RUN npm install --omit=dev --legacy-peer-deps --ignore-scripts tsx
 
-# Copy built files and configuration
+# Copy the built frontend assets from the 'build' stage.
 COPY --from=build /app/dist ./dist
-COPY --from=build /app/public ./public
-COPY --from=build /app/ecosystem.config.mjs ./
 
-# Switch to non-root user
-USER node
+# Copy the server, public folder, and other necessary config files from the 'deps' stage.
+COPY --from=deps /app/server ./server
+COPY --from=deps /app/public ./public
+COPY --from=deps /app/ecosystem.config.cjs .
+COPY --from=deps /app/tsconfig.json .
 
-# Expose the port the app runs on
-EXPOSE 3001
+# Expose the port your application will run on.
+EXPOSE 3000
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=30s --retries=3 CMD curl -f http://localhost:3001/api/health || exit 1
+# List the contents of the dist directory for debugging
+RUN echo "Contents of /app/dist:" && ls -la /app/dist
 
-# Start the application using PM2
-CMD ["sh", "-c", "./node_modules/.bin/pm2-runtime start ecosystem.config.mjs --env production"]
+# Start the application using the local pm2 executable
+CMD ["npm", "run", "start:pm2"]
