@@ -12,8 +12,8 @@
     "noImplicitAny": false,
     "strictNullChecks": false,
     "strictFunctionTypes": false,
-    "noEmit": false,
-    "emitDeclarationOnly": true,
+    "emitDeclarationOnly": false,  // Changed from true to false
+    "declaration": true,          // Added this line
     "isolatedModules": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
