@@ -22,42 +22,53 @@ async function copyServerFiles() {
     const srcDir = path.join(process.cwd(), 'server');
     const destDir = path.join(process.cwd(), 'dist', 'server');
 
+    console.log(`Copying server files from ${srcDir} to ${destDir}`);
+    
     // Ensure destination directory exists
     await ensureDirectoryExists(destDir);
 
-    // Copy non-TypeScript files
-    const entries = await fs.readdir(srcDir, { withFileTypes: true });
-    
-    for (const entry of entries) {
-      const srcPath = path.join(srcDir, entry.name);
-      const destPath = path.join(destDir, entry.name);
-      
-      if (entry.isDirectory()) {
-        // Skip node_modules and other unnecessary directories
-        if (['node_modules', '.git', 'dist', 'build'].includes(entry.name)) {
-          continue;
+    // Copy all files from server to dist/server
+    await copyDirRecursive(srcDir, destDir);
+
+    // Copy essential root files
+    const rootFiles = [
+      'package.json',
+      'package-lock.json',
+      '.env',
+      '.env.production',
+      '.env.development',
+      'ecosystem.config.cjs'
+    ];
+
+    for (const file of rootFiles) {
+      try {
+        const srcPath = path.join(process.cwd(), file);
+        const destPath = path.join(destDir, file);
+        await fs.copyFile(srcPath, destPath);
+        console.log(`Copied ${file} to dist/server/`);
+      } catch (error: any) {
+        if (error.code !== 'ENOENT') {
+          throw error;
         }
-        await ensureDirectoryExists(destPath);
-        await copyDirRecursive(srcPath, destPath);
-      } else if (!entry.name.endsWith('.ts') || entry.name.endsWith('.d.ts')) {
-        await copyFileWithDir(srcPath, destPath);
+        console.warn(`Skipping ${file}: not found`);
       }
     }
 
-    // Ensure index.js exists (copy from index.js if it exists, or from server.js)
+    // Ensure index.js exists (copy from server.js if needed)
+    const indexPath = path.join(destDir, 'index.js');
+    const serverPath = path.join(destDir, 'server.js');
+    
     try {
-      const indexPath = path.join(destDir, 'index.js');
-      const serverPath = path.join(destDir, 'server.js');
-      
-      // If index.js doesn't exist but server.js does, copy it
+      await fs.access(indexPath);
+      console.log('index.js already exists');
+    } catch {
       try {
-        await fs.access(indexPath);
-      } catch {
         await fs.copyFile(serverPath, indexPath);
         console.log(`Created index.js from server.js`);
+      } catch (error) {
+        console.error('Failed to create index.js:', error);
+        throw new Error('Could not create index.js entry point');
       }
-    } catch (error) {
-      console.warn('Could not ensure index.js exists:', error);
     }
 
     console.log('✅ Server files copied successfully');
@@ -71,14 +82,22 @@ async function copyDirRecursive(src: string, dest: string) {
   const entries = await fs.readdir(src, { withFileTypes: true });
   
   for (const entry of entries) {
+    // Skip unnecessary directories and files
+    if (['node_modules', '.git', 'dist', 'build', '.DS_Store'].includes(entry.name)) {
+      continue;
+    }
+
     const srcPath = path.join(src, entry.name);
     const destPath = path.join(dest, entry.name);
     
     if (entry.isDirectory()) {
       await ensureDirectoryExists(destPath);
       await copyDirRecursive(srcPath, destPath);
-    } else if (!entry.name.endsWith('.ts') || entry.name.endsWith('.d.ts')) {
-      await copyFileWithDir(srcPath, destPath);
+    } else {
+      // Only copy non-TypeScript files (or .d.ts files)
+      if (!entry.name.endsWith('.ts') || entry.name.endsWith('.d.ts')) {
+        await copyFileWithDir(srcPath, destPath);
+      }
     }
   }
 }
