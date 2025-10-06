@@ -1,13 +1,10 @@
-// Using ES Modules for better compatibility with Node.js ESM
-import path from 'path';
-
 export default {
   apps: [{
     name: "quants-cafe",
-    cwd: "__dirname",
-    script: "node",
-    args: ["--import=tsx", "dist/server/index.js"],
-    interpreter: "none",
+    cwd: "/app",  // Use absolute path in container
+    script: "dist/server/index.js",  // Main script to run
+    interpreter: "node",  // Use Node.js as interpreter
+    node_args: "--import=tsx",  // Pass Node.js arguments here
     instances: 1,
     exec_mode: "fork",
     env: {
