@@ -57,26 +57,30 @@ RUN if [ -d "/app/public" ]; then \
       echo "No public directory found, skipping copy"; \
     fi
 
-# Copy required configuration files
 COPY --from=builder /app/ecosystem.config.cjs ./
 COPY --from=builder /app/.env* ./
 
 COPY --from=builder /app/server/env.ts ./dist/server/
 
+# Verify the build output
+RUN echo "Verifying build..." && \
+    if [ ! -f "/app/dist/server/index.js" ]; then \
+        echo "Error: No entry point found at /app/dist/server/index.js"; \
+        echo "Build output in /app/dist:"; \
+        find /app/dist -type f; \
+        exit 1; \
+    fi && \
+    echo "Build verified - Found entry point at /app/dist/server/index.js"
+
 # Set working directory to server directory
 WORKDIR /app/dist/server
-
-# Simple build verification
-RUN echo "Verifying build..." && \
-    [ -f "index.js" ] || (echo "Error: No entry point found (index.js)" && ls -la && exit 1) && \
-    echo "Build verified"
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD curl -f http://localhost:${PORT}/health || exit 1
-{{ ... }}
+
 # Expose the port your application will run on
 EXPOSE ${PORT}
 
 # Start the application using tsx for ESM support
-CMD ["node", "--import", "tsx", "index.js"]
+CMD ["node", "--import", "tsx", "/app/dist/server/index.js"]
