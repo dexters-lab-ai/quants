@@ -49,7 +49,13 @@ RUN npm ci --only=production --legacy-peer-deps
 
 # Copy built files from builder
 COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/public ./public
+# Only copy public directory if it exists
+RUN if [ -d "/app/public" ]; then \
+      mkdir -p public && \
+      cp -r /app/public/. ./public; \
+    else \
+      echo "No public directory found, skipping copy"; \
+    fi
 
 # Copy required configuration files
 COPY --from=builder /app/ecosystem.config.cjs ./
