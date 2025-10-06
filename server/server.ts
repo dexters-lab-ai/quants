@@ -58,22 +58,24 @@ const corsOptions: cors.CorsOptions = {
 };
 
 
-const io = new SocketIOServer(server, {
-  cors: {
-    origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
-      if (!origin || allowedOrigins.some(allowed => 
-        origin === allowed || 
-        origin.replace(/\/$/, '') === allowed.replace(/\/$/, '')
-      )) {
-        callback(null, true);
-      } else {
-        callback(new Error('Not allowed by CORS'));
-      }
-    },
-    methods: ["GET", "POST"],
-    credentials: true
-  }
-} as any); // Using 'as any' to bypass TypeScript type checking for Socket.IO options
+// Define CORS options with proper types
+const corsOptions = {
+  origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
+    if (!origin || allowedOrigins.some(allowed => 
+      origin === allowed || 
+      origin.replace(/\/$/, '') === allowed.replace(/\/$/, '')
+    )) {
+      callback(null, true);
+    } else {
+      callback(new Error('Not allowed by CORS'));
+    }
+  },
+  methods: ["GET", "POST"],
+  credentials: true
+} as const;
+
+// Create Socket.IO server with CORS options
+const io = new SocketIOServer(server, { cors: corsOptions });
 
 const PORT = process.env.PORT || 3001;
 const HOST = '0.0.0.0'; // Listen on all available network interfaces
