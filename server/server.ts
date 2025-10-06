@@ -9,8 +9,8 @@ import { agentsCollection, roomsCollection } from './db.js';
 import apiRoutes from './routes/api.js';
 import { PRESET_AGENTS } from '../lib/presets/agents.js';
 import { Worker } from 'worker_threads';
-import { fileURLToPath } from 'url';
-import path from 'path';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 // FIX: Imported `Room` type from its canonical source in `lib/types` instead of from the state store to resolve module export errors.
 import { Room } from '../lib/types/index.js';
 import { apiKeyService } from './services/apiKey.service.js';

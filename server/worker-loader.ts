@@ -1,19 +1,10 @@
 import { Worker, WorkerOptions } from 'node:worker_threads';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // Get the directory name in an ESM-compatible way
-const currentDir = (() => {
-  const fileUrl = new URL(import.meta.url).pathname;
-  // On Windows, the path might start with a forward slash
-  // FIX: Removed explicit `import process from 'process'` to resolve type conflicts. This allows TypeScript to correctly use the global Node.js `process` object type, which includes the `platform` property and fixes the error.
-  const normalizedPath = process.platform === 'win32' && fileUrl.startsWith('/')
-    ? fileUrl.slice(1)
-    : fileUrl;
-  return path.dirname(normalizedPath);
-})();
-
-// For compatibility with code that expects __dirname
-const __dirname = currentDir;
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 export function createWorker(workerPath: string, options?: WorkerOptions) {
   // In development, use ts-node to run TypeScript files directly
