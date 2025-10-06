@@ -25,6 +25,9 @@ RUN npm install --legacy-peer-deps --ignore-scripts
 # Install rollup for the correct platform
 RUN npm install --legacy-peer-deps @rollup/rollup-linux-x64-musl
 
+# Create public directory if it doesn't exist
+RUN mkdir -p public
+
 # Copy the rest of the application
 COPY . .
 
@@ -55,7 +58,12 @@ RUN npm install --omit=dev --legacy-peer-deps --ignore-scripts tsx
 
 # Copy built files and configuration
 COPY --from=build /app/dist ./dist
-COPY --from=build /app/public ./public
+# Copy public directory if it exists, otherwise create an empty one
+RUN if [ -d "/app/public" ]; then \
+        cp -r /app/public ./public; \
+    else \
+        mkdir -p public; \
+    fi
 COPY --from=build /app/ecosystem.config.cjs ./
 
 # Expose the port your application will run on
