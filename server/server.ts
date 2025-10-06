@@ -60,7 +60,7 @@ const corsOptions: cors.CorsOptions = {
 
 const io = new SocketIOServer(server, {
   cors: {
-    origin: (origin, callback) => {
+    origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
       if (!origin || allowedOrigins.some(allowed => 
         origin === allowed || 
         origin.replace(/\/$/, '') === allowed.replace(/\/$/, '')

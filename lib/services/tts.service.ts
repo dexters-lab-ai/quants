@@ -93,13 +93,17 @@ class TextToSpeechService {
             source.buffer = audioBuffer;
             source.connect(this.audioContext.destination);
             
-            // Add error handling using the correct event listener pattern
-            const handleError = (event: ErrorEvent) => {
-                console.error('Error during audio playback:', event.error);
-                source.removeEventListener('error', handleError);
+            // Add error handling with proper type assertion
+            const handleError = (event: Event | ErrorEvent) => {
+                console.error('Error during audio playback:', event instanceof ErrorEvent ? event.error : event);
+                (source as unknown as { removeEventListener: (type: string, listener: EventListener) => void })
+                    .removeEventListener('error', handleError as EventListener);
                 source.disconnect();
             };
-            source.addEventListener('error', handleError);
+            
+            // Add error event listener with type assertion
+            (source as unknown as { addEventListener: (type: string, listener: EventListener) => void })
+                .addEventListener('error', handleError as EventListener);
             
             source.start(0);
             return source;
