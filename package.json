@@ -12,7 +12,7 @@
     "dev:server": "nodemon -q --watch server --ext ts,mts,js,json --exec \"node --import tsx server/index.ts\"",
     "build:client": "vite build",
     "clean:dist": "rimraf dist",
-    "build:server": "tsc --project tsconfig.server.json --types node --typeRoots [\"./node_modules/@types\"]",
+    "build:server": "tsc --project tsconfig.server.json",
     "postbuild:server": "tsc-alias -p tsconfig.server.json",
     "build": "npm run clean:dist && npm run build:client && npm run build:server && npm run postbuild:server",
     "start": "NODE_ENV=production node --import tsx dist/server/index.js",
