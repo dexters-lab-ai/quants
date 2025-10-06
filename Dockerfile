@@ -86,13 +86,25 @@ RUN echo "🔍 Verifying build..." && \
 # Set working directory to the app root
 WORKDIR /app
 
-# Health check - using /api/health as per the error message
+# Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:${PORT}/api/health || exit 1
+    CMD curl -f http://localhost:${PORT}/health || exit 1
 
 # Expose the port your application will run on
 EXPOSE ${PORT}
 
-# Start the application
-# Directly run the compiled JavaScript file
-CMD ["node", "--no-warnings", "dist/server/server/index.mjs"]
+# Start the application with detailed logging
+CMD sh -c '\
+  echo "🔍 Debug Info:" && \
+  echo "  - Current directory: $(pwd)" && \
+  echo "  - Entry point: $ENTRYPOINT" && \
+  echo "  - File exists: $(ls -la $(dirname "$ENTRYPOINT")/ 2>/dev/null || echo "Directory not found")" && \
+  echo "  - Node version: $(node --version)" && \
+  echo "  - NPM version: $(npm --version)" && \
+  echo "  - Environment variables: $(printenv | sort | grep -v "PASSWORD\|SECRET\|TOKEN\|KEY")" && \
+  echo "  - First 20 lines of entry point:" && \
+  head -n 20 "$ENTRYPOINT" 2>/dev/null || echo "  Could not read entry point file" && \
+  echo "" && \
+  echo "🚀 Starting application..." && \
+  exec node --no-warnings "$ENTRYPOINT"
+'
