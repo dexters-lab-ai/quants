@@ -1,50 +1,91 @@
 import { promises as fs } from 'fs';
 import path from 'path';
 
+async function copyFileWithDir(src: string, dest: string) {
+  await fs.mkdir(path.dirname(dest), { recursive: true });
+  await fs.copyFile(src, dest);
+  console.log(`Copied ${path.relative(process.cwd(), src)} to ${path.relative(process.cwd(), dest)}`);
+}
+
+async function copyDirRecursive(src: string, dest: string) {
+  const entries = await fs.readdir(src, { withFileTypes: true });
+  
+  for (const entry of entries) {
+    const srcPath = path.join(src, entry.name);
+    const destPath = path.join(dest, entry.name);
+    
+    if (entry.isDirectory()) {
+      await fs.mkdir(destPath, { recursive: true });
+      await copyDirRecursive(srcPath, destPath);
+    } else if (!entry.name.endsWith('.ts') || entry.name.endsWith('.d.ts')) {
+      await copyFileWithDir(srcPath, destPath);
+    }
+  }
+}
+
 async function copyAssets() {
   try {
-    const srcDir = path.join(process.cwd(), 'server', 'public');
-    const destDir = path.join(process.cwd(), 'dist', 'server', 'public');
-
-    // Copy public directory if it exists
-    try {
-      await fs.access(srcDir);
-      await fs.mkdir(path.dirname(destDir), { recursive: true });
-      await fs.cp(srcDir, destDir, { recursive: true });
-      console.log('Public assets copied successfully');
-    } catch (err) {
-      if (err.code !== 'ENOENT') {
-        throw err;
-      }
-      console.log('No public directory found, skipping...');
-    }
-
-    // Copy any other non-TypeScript files that might be needed
-    const otherFiles = [
-      'package.json',
-      'package-lock.json',
-      '.env',
-      '.env.production',
-      '.env.development'
+    const srcDirs = [
+      path.join('server', 'public'),
+      path.join('server', 'views'),
+      path.join('server', 'locales')
     ];
 
-    for (const file of otherFiles) {
+    // Copy directories
+    for (const srcDir of srcDirs) {
+      const fullSrcPath = path.join(process.cwd(), srcDir);
+      const destDir = path.join(process.cwd(), 'dist', 'server', srcDir);
+      
       try {
-        await fs.copyFile(
-          path.join(process.cwd(), file),
-          path.join(process.cwd(), 'dist', 'server', file)
-        );
-        console.log(`Copied ${file} to dist/server`);
+        await fs.access(fullSrcPath);
+        console.log(`Copying directory: ${srcDir}`);
+        await copyDirRecursive(fullSrcPath, destDir);
       } catch (err) {
         if (err.code !== 'ENOENT') {
           throw err;
         }
+        console.log(`Directory not found, skipping: ${srcDir}`);
       }
     }
 
-    console.log('Asset copy completed');
+    // Copy individual files
+    const filesToCopy = [
+      'package.json',
+      'package-lock.json',
+      '.env',
+      '.env.production',
+      '.env.development',
+      'ecosystem.config.cjs'
+    ];
+
+    for (const file of filesToCopy) {
+      try {
+        await copyFileWithDir(
+          path.join(process.cwd(), file),
+          path.join(process.cwd(), 'dist', 'server', file)
+        );
+      } catch (err) {
+        if (err.code !== 'ENOENT') {
+          throw err;
+        }
+        console.log(`File not found, skipping: ${file}`);
+      }
+    }
+
+    // Ensure server.js is present (copy from index.js if needed)
+    try {
+      const indexPath = path.join(process.cwd(), 'dist', 'server', 'index.js');
+      const serverPath = path.join(process.cwd(), 'dist', 'server', 'server.js');
+      
+      await fs.access(indexPath);
+      await copyFileWithDir(indexPath, serverPath);
+    } catch (err) {
+      console.warn('Could not create server.js from index.js:', err.message);
+    }
+
+    console.log('✅ Asset copy completed');
   } catch (error) {
-    console.error('Error copying assets:', error);
+    console.error('❌ Error copying assets:', error);
     process.exit(1);
   }
 }

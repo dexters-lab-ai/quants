@@ -4,12 +4,19 @@
     "moduleResolution": "NodeNext",
     "target": "ES2022",
     "outDir": "./dist/server",
-    "rootDir": ".",
+    "rootDir": "./server",
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
     "strict": true,
     "noImplicitAny": true,
     "strictNullChecks": true,
+    "strictFunctionTypes": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "inlineSources": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
     "allowJs": true,
@@ -29,8 +36,8 @@
   },
   "include": [
     "server/**/*",
-    "scripts/**/*",
-    "types/**/*"
+    "scripts/**/*.ts",
+    "types/**/*.d.ts"
   ],
   "exclude": [
     "node_modules",
