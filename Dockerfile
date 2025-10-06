@@ -61,27 +61,30 @@ COPY --from=builder /app/.env* ./
 
 COPY --from=builder /app/server/env.ts ./dist/server/
 
-# Verify the build output and set entry point
+# Verify the build output and show file contents for debugging
 RUN echo "🔍 Verifying build..." && \
     if [ -f "/app/dist/server/server/index.mjs" ]; then \
-        echo "✅ Build verified - Found entry point at /app/dist/server/server/index.mjs"; \
-        echo "ENTRYPOINT=/app/dist/server/server/index.mjs" > /entrypoint.env; \
+        echo "✅ Found entry point at /app/dist/server/server/index.mjs"; \
+        echo "📄 First 10 lines of entry point:"; \
+        head -n 10 /app/dist/server/server/index.mjs || true; \
+        echo "..."; \
+        ENTRYPOINT="/app/dist/server/server/index.mjs"; \
     elif [ -f "/app/dist/server/index.mjs" ]; then \
-        echo "✅ Build verified - Found entry point at /app/dist/server/index.mjs"; \
-        echo "ENTRYPOINT=/app/dist/server/index.mjs" > /entrypoint.env; \
-    elif [ -f "/app/dist/server/index.js" ]; then \
-        echo "✅ Build verified - Found entry point at /app/dist/server/index.js"; \
-        echo "ENTRYPOINT=/app/dist/server/index.js" > /entrypoint.env; \
+        echo "✅ Found entry point at /app/dist/server/index.mjs"; \
+        echo "📄 First 10 lines of entry point:"; \
+        head -n 10 /app/dist/server/index.mjs || true; \
+        echo "..."; \
+        ENTRYPOINT="/app/dist/server/index.mjs"; \
     else \
         echo "❌ Error: No entry point found in /app/dist/server"; \
         echo "Build output in /app/dist:"; \
         find /app/dist -type f; \
         exit 1; \
     fi && \
-    echo "📋 Entry point set in /entrypoint.env"
+    echo "📋 Will use entry point: $ENTRYPOINT"
 
-# Set working directory to server directory
-WORKDIR /app/dist/server/server
+# Set working directory to the app root
+WORKDIR /app
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
@@ -90,5 +93,6 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
 # Expose the port your application will run on
 EXPOSE ${PORT}
 
-# Start the application using tsx for ESM support
-CMD . /entrypoint.env && node --import tsx "$ENTRYPOINT"
+# Start the application
+# Using direct node execution since we're using .mjs which is already ESM
+CMD sh -c 'echo "🚀 Starting application from $ENTRYPOINT" && node --no-warnings "$ENTRYPOINT"'
