@@ -1,5 +1,6 @@
 # ---- Base Stage for Dependencies ----
 # Using Node.js 22 for better compatibility
+ARG CACHEBUST=1
 FROM node:22-alpine AS deps
 
 # Install OS-level dependencies including USB and build tools
@@ -16,16 +17,20 @@ RUN apk add --no-cache \
 WORKDIR /app
 
 # Copy package files first to leverage Docker layer caching
+# The .dockerignore file should exclude node_modules and other unnecessary files
 COPY package*.json ./
+COPY .npmrc* ./
 
 # Install dependencies with legacy peer deps and ignore scripts
-RUN npm install --legacy-peer-deps --ignore-scripts
+# Install all dependencies in a single layer for better caching
+RUN npm install --legacy-peer-deps --ignore-scripts \
+    && npm install --legacy-peer-deps @rollup/rollup-linux-x64-musl
 
-# Install rollup for the correct platform
-RUN npm install --legacy-peer-deps @rollup/rollup-linux-x64-musl
-
-# Copy the rest of the application
+# Copy the rest of the application (excluding files in .dockerignore)
 COPY . .
+
+# Create a version file for cache busting
+RUN date > /tmp/build_date.txt
 
 # ---- Build Stage ----
 FROM deps AS build
