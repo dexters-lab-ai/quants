@@ -10,32 +10,17 @@ RUN apk add --no-cache python3 make g++
 COPY package*.json ./
 COPY tsconfig*.json ./
 
-# Install all dependencies including devDependencies and TypeScript
-RUN npm ci --legacy-peer-deps && \
-    npm install -g typescript@5.3.3 @types/node@22.14.0 && \
-    npm link typescript @types/node && \
-    echo "TypeScript version: $(tsc --version)" && \
-    echo "Node types version: $(npm list @types/node --depth=0)" && \
-    echo "Node types path: $(find /app -name 'index.d.ts' | grep '@types/node' || echo 'Node types not found')"
+# Install dependencies
+RUN npm ci --legacy-peer-deps
+
+# Install TypeScript and Node types
+RUN npm install --save-dev typescript@5.3.3 @types/node@22.14.0
 
 # Copy the rest of the application
 COPY . .
 
-# Ensure the dist directory exists for the build
-RUN mkdir -p dist/server
-
-# Copy env.ts to the dist directory for the build
-COPY server/env.ts dist/server/
-
-# Build the application with debug information
-RUN echo "=== Build Environment ===" && \
-    echo "Node version: $(node -v)" && \
-    echo "NPM version: $(npm -v)" && \
-    echo "TypeScript version: $(npx tsc --version)" && \
-    echo "Current directory: $(pwd)" && \
-    echo "Node types path: $(find /app/node_modules -name 'index.d.ts' | grep '@types/node' || echo 'Node types not found')" && \
-    echo "=== Starting Build ===" && \
-    npm run build:client && \
+# Build the application
+RUN npm run build:client && \
     npm run build:server && \
     npm run postbuild:server
 
