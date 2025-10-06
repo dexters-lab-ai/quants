@@ -45,13 +45,19 @@ RUN npm install --legacy-peer-deps
 # Copy the rest of the application
 COPY . .
 
-# Build the server files
-RUN echo "Building TypeScript server files..." && \
-    npx tsc --project tsconfig.server.json && \
-    echo "Copying non-TS server files..." && \
-    find server -type f \( -name '*.json' -o -name '*.ejs' -o -name '*.html' \) -exec cp --parents {} dist/ \; && \
-    echo "Building client..." && \
-    npm run build:client
+# Build the application
+RUN echo "Building application..." && \
+    npm run build:client && \
+    npm run build:server && \
+    npm run copy:server && \
+    npm run build:types && \
+    echo "Verifying server build..." && \
+    if [ ! -f "dist/server/index.js" ]; then \
+        echo "Error: Server entry point not found after build" && \
+        echo "Files in dist/server/:" && \
+        ls -la dist/server/ 2>/dev/null || echo "No files found"; \
+        exit 1; \
+    fi
 
 # Verify build output
 RUN echo "Build completed. Contents of /app/dist:" && ls -la /app/dist/ && \
@@ -78,30 +84,22 @@ WORKDIR /app
 COPY --from=deps /app/package*.json ./
 RUN npm install --omit=dev --legacy-peer-deps --ignore-scripts tsx
 
-# Copy built files and configuration
-RUN echo "Copying files from build stage..."
-
 # Create necessary directories
-RUN mkdir -p /app/dist/server
+RUN mkdir -p /app/dist/server /app/public
 
-# Copy the entire dist directory from build stage
-COPY --from=build /app/dist/ ./dist/
-
-# Copy the ecosystem config
-COPY --from=build /app/ecosystem.config.cjs ./
+# Copy built files from build stage
+COPY --from=build /app/dist/ /app/dist/
+COPY --from=build /app/ecosystem.config.cjs /app/
 
 # Verify the files were copied
-RUN echo "Contents of /app/dist:" && ls -la /app/dist/
-RUN echo "Contents of /app/dist/server:" && ls -la /app/dist/server/ 2>/dev/null || echo "No server directory found"
-
-# Ensure the server entry point exists
-RUN if [ ! -f "/app/dist/server/index.js" ]; then \
-      echo "Error: Server entry point not found in production image" && \
-      echo "Files in /app/dist/server/:" && \
-      ls -la /app/dist/server/ 2>/dev/null || echo "No files found"; \
-      echo "Searching for JavaScript entry points..." && \
-      find /app/dist -name "*.js" | grep -i "index" || echo "No JavaScript entry points found"; \
-      exit 1; \
+RUN echo "Verifying production build..." && \
+    echo "Contents of /app/dist/server:" && \
+    ls -la /app/dist/server/ && \
+    if [ ! -f "/app/dist/server/index.js" ]; then \
+        echo "Error: Server entry point not found in production image" && \
+        echo "Searching for JavaScript entry points..." && \
+        find /app/dist -name "*.js" | grep -i "index" || echo "No JavaScript entry points found"; \
+        exit 1; \
     fi
 
 # Copy public directory if it exists, otherwise create an empty one
