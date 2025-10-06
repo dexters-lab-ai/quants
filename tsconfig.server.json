@@ -3,7 +3,7 @@
   "compilerOptions": {
     "outDir": "./dist/server",
     "rootDir": ".",
-    "module": "ESNext",
+    "module": "CommonJS",
     "moduleResolution": "node",
     "target": "ES2022",
     "esModuleInterop": true,
@@ -12,8 +12,7 @@
     "noImplicitAny": false,
     "strictNullChecks": false,
     "strictFunctionTypes": false,
-    "emitDeclarationOnly": false,  // Changed from true to false
-    "declaration": true,          // Added this line
+    "declaration": true,
     "isolatedModules": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
@@ -29,13 +28,6 @@
       "@/*": ["./server/*"]
     }
   },
-  "include": [
-    "server/**/*",
-    "lib/**/*",
-    "env.d.ts"
-  ],
-  "exclude": [
-    "node_modules",
-    "dist"
-  ]
+  "include": ["server/**/*", "scripts/**/*"],
+  "exclude": ["node_modules", "dist", "**/*.test.ts"]
 }
