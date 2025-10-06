@@ -34,9 +34,28 @@ async function copyDirRecursive(src: string, dest: string, exclude: string[] = [
       await ensureDirectoryExists(destPath);
       await copyDirRecursive(srcPath, destPath, exclude);
     } else {
-      // Always copy .d.ts files, skip .ts files that aren't .d.ts, and copy all other files
-      if (entry.name.endsWith('.d.ts') || !entry.name.endsWith('.ts')) {
-        await copyFileWithDir(srcPath, destPath);
+      // Skip .ts files but copy their .js and .d.ts counterparts
+      if (entry.name.endsWith('.ts')) {
+        // If it's a .d.ts file, copy it
+        if (entry.name.endsWith('.d.ts')) {
+          await copyFileWithDir(srcPath, destPath);
+        }
+        // Skip the .ts file as it should be compiled to .js
+        continue;
+      }
+      
+      // Copy all other files
+      await copyFileWithDir(srcPath, destPath);
+      
+      // If this is a .js file, check for and copy the corresponding .d.ts file
+      if (entry.name.endsWith('.js')) {
+        const dtsPath = srcPath.replace(/\.js$/, '.d.ts');
+        try {
+          await fs.access(dtsPath);
+          await copyFileWithDir(dtsPath, destPath.replace(/\.js$/, '.d.ts'));
+        } catch {
+          // No .d.ts file, that's fine
+        }
       }
     }
   }
