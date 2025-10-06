@@ -42,15 +42,14 @@ RUN npm install -g typescript tsx
 # Copy package files and install dev dependencies
 COPY package*.json ./
 RUN npm install --legacy-peer-deps
-
 # Copy the rest of the application
 COPY . .
 
 # Build the server files
 RUN echo "Building TypeScript server files..." && \
-    npx tsc --project tsconfig.server.json && \
-    echo "Copying server files..." && \
-    npx tsx scripts/copy-server-files.ts && \
+    npx tsc --project tsconfig.server.json --outDir dist/server && \
+    echo "Copying non-TS server files..." && \
+    find server -type f \( -name '*.json' -o -name '*.ejs' -o -name '*.html' \) -exec cp --parents {} dist/ \; && \
     echo "Building client..." && \
     npm run build:client
 
@@ -61,19 +60,13 @@ RUN echo "Build completed. Contents of /app/dist:" && ls -la /app/dist/ && \
 # Ensure the server entry point exists
 RUN if [ ! -f "/app/dist/server/index.js" ]; then \
         echo "Error: Server entry point not found" && \
-        echo "Trying to build directly with tsc..." && \
-        npx tsc --project tsconfig.server.json --outDir /app/dist/server server/index.ts && \
-        if [ ! -f "/app/dist/server/index.js" ]; then \
-            echo "Still couldn't find server entry point. Files in /app/dist/server/:" && \
-            ls -la /app/dist/server/ 2>/dev/null || echo "No files found"; \
-            exit 1; \
-        fi; \
+        echo "Files in /app/dist/server/:" && \
+        ls -la /app/dist/server/ 2>/dev/null || echo "No files found"; \
+        exit 1; \
     fi
 
 # ---- Production Stage ----
 FROM node:22-alpine AS production
-
-# Install only necessary runtime dependencies
 RUN apk add --no-cache \
     libusb \
     udev \
