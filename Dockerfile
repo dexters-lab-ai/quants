@@ -62,22 +62,23 @@ COPY --from=builder /app/.env* ./
 COPY --from=builder /app/server/env.ts ./dist/server/
 
 # Verify the build output and set entry point
-RUN echo "Verifying build..." && \
+RUN echo "🔍 Verifying build..." && \
     if [ -f "/app/dist/server/server/index.mjs" ]; then \
-        echo "Build verified - Found entry point at /app/dist/server/server/index.mjs"; \
-        ENTRYPOINT="/app/dist/server/server/index.mjs" \
+        echo "✅ Build verified - Found entry point at /app/dist/server/server/index.mjs"; \
+        echo "ENTRYPOINT=/app/dist/server/server/index.mjs" > /entrypoint.env; \
     elif [ -f "/app/dist/server/index.mjs" ]; then \
-        echo "Build verified - Found entry point at /app/dist/server/index.mjs"; \
-        ENTRYPOINT="/app/dist/server/index.mjs" \
+        echo "✅ Build verified - Found entry point at /app/dist/server/index.mjs"; \
+        echo "ENTRYPOINT=/app/dist/server/index.mjs" > /entrypoint.env; \
     elif [ -f "/app/dist/server/index.js" ]; then \
-        echo "Build verified - Found entry point at /app/dist/server/index.js"; \
-        ENTRYPOINT="/app/dist/server/index.js" \
+        echo "✅ Build verified - Found entry point at /app/dist/server/index.js"; \
+        echo "ENTRYPOINT=/app/dist/server/index.js" > /entrypoint.env; \
     else \
-        echo "Error: No entry point found in /app/dist/server"; \
+        echo "❌ Error: No entry point found in /app/dist/server"; \
         echo "Build output in /app/dist:"; \
         find /app/dist -type f; \
         exit 1; \
-    fi
+    fi && \
+    echo "📋 Entry point set in /entrypoint.env"
 
 # Set working directory to server directory
 WORKDIR /app/dist/server/server
@@ -86,8 +87,8 @@ WORKDIR /app/dist/server/server
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD curl -f http://localhost:${PORT}/health || exit 1
 
-{{ ... }}
+# Expose the port your application will run on
 EXPOSE ${PORT}
 
 # Start the application using tsx for ESM support
-CMD ["node", "--import", "tsx", "$ENTRYPOINT"]
+CMD . /entrypoint.env && node --import tsx "$ENTRYPOINT"
