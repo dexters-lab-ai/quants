@@ -67,7 +67,8 @@ RUN echo "🚀 Building application..." && \
     if [ ! -f "dist/server/index.js" ]; then \
         echo "❌ Error: No entry point found (index.js or server.js) in dist/server"; \
         ls -la dist/server/; \
-        exit 1; \n    fi && \
+        exit 1; \
+    fi && \
     # Copy necessary files
     cp package*.json dist/server/ 2>/dev/null || : && \
     cp .env* dist/server/ 2>/dev/null || : && \
