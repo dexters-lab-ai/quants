@@ -44,37 +44,41 @@ COPY . .
 RUN echo "🚀 Building application..." && \
     # Build the client
     npm run build:client || (echo "❌ Client build failed" && exit 1) && \
+    # Show directory structure before server build
+    echo "📂 Directory structure before server build:" && ls -la && \
     # Build the server
     npm run build:server || (echo "❌ Server build failed" && exit 1) && \
     # Run postbuild steps
     npm run postbuild:server || (echo "❌ Postbuild failed" && exit 1) && \
+    # Show directory structure after build
+    echo "📂 Directory structure after build:" && ls -la dist/ && \
     # Create dist/server directory if it doesn't exist
     mkdir -p dist/server && \
-    # Ensure server files are in the right place
-    if [ -d "dist/server" ]; then \
-        echo "✅ Server files found in dist/server"; \
+    # Find and copy the server entry point
+    if [ -f "dist/server/server/server.js" ]; then \
+        echo "✅ Found server entry at dist/server/server/server.js" && \
+        cp dist/server/server/server.js dist/server/index.js; \
+    elif [ -f "dist/server/index.js" ]; then \
+        echo "✅ Found server entry at dist/server/index.js"; \
+    elif [ -f "dist/server/server.js" ]; then \
+        echo "✅ Found server entry at dist/server/server.js" && \
+        cp dist/server/server.js dist/server/index.js; \
     else \
-        echo "❌ Server files not found in dist/server"; \
-        ls -la dist/; \
+        echo "❌ Error: Could not find server entry point" && \
+        find dist -type f -name "*.js" | sort && \
         exit 1; \
     fi && \
-    # Create index.js from server.js if it doesn't exist
-    if [ ! -f "dist/server/index.js" ] && [ -f "dist/server/server.js" ]; then \
-        cp dist/server/server.js dist/server/index.js && \
-        echo "✅ Created index.js from server.js"; \
-    fi && \
-    # Verify index.js exists
-    if [ ! -f "dist/server/index.js" ]; then \
-        echo "❌ Error: No entry point found (index.js or server.js) in dist/server"; \
-        ls -la dist/server/; \
-        exit 1; \
-    fi && \
-    # Copy necessary files
+    # Copy all necessary files
+    echo "📂 Copying necessary files..." && \
+    cp -r dist/server/server/* dist/server/ 2>/dev/null || : && \
     cp package*.json dist/server/ 2>/dev/null || : && \
     cp .env* dist/server/ 2>/dev/null || : && \
     cp ecosystem.config.cjs dist/server/ 2>/dev/null || : && \
     # Copy node_modules for production
+    echo "📦 Copying node_modules..." && \
     cp -r node_modules dist/server/ && \
+    # Verify final structure
+    echo "📂 Final server directory structure:" && ls -la dist/server/ && \
     echo "✅ Build completed successfully"
 
 # ---- Production Stage ----
