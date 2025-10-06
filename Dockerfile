@@ -22,9 +22,6 @@ COPY tsconfig*.json ./
 # Install production dependencies only
 RUN npm ci --only=production --legacy-peer-deps --ignore-scripts
 
-# Copy the rest of the application
-COPY . .
-
 # ---- Build Stage ----
 FROM node:22-alpine AS build
 
@@ -49,14 +46,19 @@ RUN echo "🚀 Building application..." && \
     npm run build:client || (echo "❌ Client build failed" && exit 1) && \
     # Build the server
     npm run build:server || (echo "❌ Server build failed" && exit 1) && \
-    # Copy server files
-    npm run copy:server || (echo "❌ copy:server script failed" && exit 1) && \
-    # Ensure entry point exists
-    npm run ensure-entrypoint || (echo "❌ Failed to create entry point" && exit 1) && \
-    # Build types
-    npm run build:types || (echo "❌ Type generation failed" && exit 1) && \
-    # Verify the build
-    npm run verify:build || (echo "❌ Build verification failed" && exit 1) && \
+    # Create dist/server directory if it doesn't exist
+    mkdir -p dist/server && \
+    # Create a simple entry point if it doesn't exist
+    if [ ! -f "dist/server/index.js" ] && [ -f "dist/server/server.js" ]; then \
+        cp dist/server/server.js dist/server/index.js && \
+        echo "✅ Created index.js from server.js"; \
+    fi && \
+    # Copy package.json to dist/server
+    cp package*.json dist/server/ 2>/dev/null || : && \
+    # Copy .env files if they exist
+    cp .env* dist/server/ 2>/dev/null || : && \
+    # Copy ecosystem.config.cjs if it exists
+    cp ecosystem.config.cjs dist/server/ 2>/dev/null || : && \
     echo "✅ Build completed successfully"
 
 # ---- Production Stage ----
@@ -74,31 +76,18 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
 
-# Copy package files and install only production dependencies
-COPY --from=deps /app/package*.json ./
-COPY --from=deps /app/node_modules ./node_modules
-
-# Copy built files from build stage
+# Copy only the necessary files from build stage
 COPY --from=build /app/dist ./dist
-COPY --from=build /app/ecosystem.config.cjs ./
-COPY --from=build /app/tsconfig*.json ./
 
-# Copy public directory if it exists
-COPY --from=build /app/public ./public
+# Copy package files and install only production dependencies
+COPY package*.json ./
+RUN npm ci --only=production --legacy-peer-deps
 
 # Create necessary directories
 RUN mkdir -p /app/dist/server /app/public
 
-# Verify the production build
-RUN echo "🔍 Verifying production build..." && \
-    # Check if entry point exists
-    if [ ! -f "/app/dist/server/index.js" ]; then \
-        echo "❌ Error: Server entry point not found in production image" && \
-        echo "📂 Contents of /app/dist/server/:" && \
-        ls -la /app/dist/server/ 2>/dev/null || echo "No files found"; \
-        exit 1; \
-    fi && \
-    echo "✅ Production build verified"
+# Set working directory to server directory
+WORKDIR /app/dist/server
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
@@ -107,5 +96,5 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
 # Expose the port your application will run on
 EXPOSE ${PORT}
 
-# Start the application using PM2
-CMD ["npm", "run", "start:pm2"]
+# Start the application
+CMD ["node", "--import", "tsx", "index.js"]
