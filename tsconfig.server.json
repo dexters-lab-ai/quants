@@ -28,15 +28,19 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["./server/*"]
-    }
+    },
+    "moduleSuffixes": [".js", ".json"],
+    "allowImportingTsExtensions": false
   },
   "ts-node": {
     "esm": true,
-    "experimentalSpecifierResolution": "node"
+    "experimentalSpecifierResolution": "node",
+    "transpileOnly": true
   },
   "include": [
-    "server/**/*",
-    "scripts/**/*.ts"
+    "server/**/*.ts",
+    "scripts/**/*.ts",
+    "env.ts"
   ],
   "exclude": [
     "node_modules",

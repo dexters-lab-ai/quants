@@ -44,14 +44,12 @@ COPY . .
 RUN echo "🚀 Building application..." && \
     # Build the client
     npm run build:client || (echo "❌ Client build failed" && exit 1) && \
-    # Show directory structure before server build
-    echo "📂 Directory structure before server build:" && ls -la && \
     # Build the server
     npm run build:server || (echo "❌ Server build failed" && exit 1) && \
     # Run postbuild steps
     npm run postbuild:server || (echo "❌ Postbuild failed" && exit 1) && \
-    # Show directory structure after build
-    echo "📂 Directory structure after build:" && ls -la dist/ && \
+    # Fix imports in compiled files
+    npm run fix-imports || echo "⚠️  Fixing imports had issues but continuing..." && \
     # Create dist/server directory if it doesn't exist
     mkdir -p dist/server && \
     # Find and copy the server entry point
@@ -77,6 +75,8 @@ RUN echo "🚀 Building application..." && \
     # Copy node_modules for production
     echo "📦 Copying node_modules..." && \
     cp -r node_modules dist/server/ && \
+    # Fix any remaining .ts imports
+    find dist/server -type f -name "*.js" -exec sed -i 's/\.ts['\"']/.js\x27/g' {} + && \
     # Verify final structure
     echo "📂 Final server directory structure:" && ls -la dist/server/ && \
     echo "✅ Build completed successfully"
@@ -99,6 +99,12 @@ ENV PORT=3000
 # Copy only the necessary files from build stage
 COPY --from=build /app/dist ./dist
 
+# Copy package.json for production dependencies
+COPY --from=build /app/package*.json ./
+
+# Install production dependencies only
+RUN npm ci --only=production --legacy-peer-deps
+
 # Set working directory to server directory
 WORKDIR /app/dist/server
 
@@ -108,6 +114,12 @@ RUN echo "🔍 Verifying build..." && \
         echo "❌ Error: No entry point found (index.js)"; \
         ls -la; \
         exit 1; \
+    fi && \
+    # Check for common import issues
+    if grep -r "\.ts['\"]" .; then \
+        echo "⚠️  Warning: Found .ts imports in the build output"; \
+        # Fix remaining .ts imports as a fallback
+        find . -type f -name "*.js" -exec sed -i 's/\.ts['\"']/.js\x27/g' {} +; \
     fi && \
     echo "✅ Build verified"
 
