@@ -49,15 +49,17 @@ COPY . .
 RUN echo "Building application..." && \
     # First build the client
     npm run build:client && \
-    # Then build the server with the correct TypeScript configuration
-    npx tsc --project tsconfig.server.json --outDir dist/server --moduleResolution node --esModuleInterop true --target ES2022 --module ESNext --allowSyntheticDefaultImports --resolveJsonModule --skipLibCheck --forceConsistentCasingInFileNames --strict && \
+    # Create dist directory if it doesn't exist
+    mkdir -p dist/server && \
+    # Copy server files for tsx to run directly
+    cp -r server/* dist/server/ 2>/dev/null || : && \
     # Copy non-TS files
     npm run copy:server && \
     # Build types
     npm run build:types && \
     # Verify the build
     echo "Verifying server build..." && \
-    if [ ! -f "dist/server/index.js" ]; then \
+    if [ ! -f "dist/server/index.ts" ] && [ ! -f "dist/server/index.js" ]; then \
         echo "Error: Server entry point not found after build" && \
         echo "Files in dist/server/:" && \
         ls -la dist/server/ 2>/dev/null || echo "No files found"; \
@@ -95,15 +97,20 @@ RUN mkdir -p /app/dist/server /app/public
 # Copy built files from build stage
 COPY --from=build /app/dist/ /app/dist/
 COPY --from=build /app/ecosystem.config.cjs /app/
+COPY --from=build /app/tsconfig.json /app/
+COPY --from=build /app/tsconfig.server.json /app/
+
+# Install tsx for production
+RUN npm install -g tsx
 
 # Verify the files were copied
 RUN echo "Verifying production build..." && \
     echo "Contents of /app/dist/server:" && \
     ls -la /app/dist/server/ && \
-    if [ ! -f "/app/dist/server/index.js" ]; then \
+    if [ ! -f "/app/dist/server/index.ts" ] && [ ! -f "/app/dist/server/index.js" ]; then \
         echo "Error: Server entry point not found in production image" && \
-        echo "Searching for JavaScript entry points..." && \
-        find /app/dist -name "*.js" | grep -i "index" || echo "No JavaScript entry points found"; \
+        echo "Searching for entry points..." && \
+        (find /app/dist -name "*.ts" | grep -i "index" || find /app/dist -name "*.js" | grep -i "index" || echo "No entry points found"); \
         exit 1; \
     fi
 

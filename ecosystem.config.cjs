@@ -3,8 +3,9 @@ const path = require('path');
 module.exports = {
   apps: [{
     name: "quants-cafe",
-    script: path.join(__dirname, 'dist/server/index.js'),
-    node_args: "--import=tsx",
+    script: "tsx",
+    args: "server/index.ts",
+    interpreter: "node",
     instances: 1,
     exec_mode: "fork",
     cwd: __dirname,

@@ -9,8 +9,7 @@
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
     "strict": true,
-    "noEmit": false,
-    "emitDeclarationOnly": true,
+    "noEmit": true,
     "isolatedModules": true,
     "declaration": true,
     "composite": true,
@@ -28,8 +27,7 @@
       "@/*": [
         "./server/*"
       ]
-    },
-    "allowImportingTsExtensions": true
+    }
   },
   "include": [
     "server/**/*",
