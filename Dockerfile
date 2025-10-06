@@ -10,19 +10,24 @@ RUN apk add --no-cache python3 make g++
 COPY package*.json ./
 COPY tsconfig*.json ./
 
-# Install dependencies
-RUN npm ci --legacy-peer-deps
-
-# Install TypeScript and Node types
-RUN npm install --save-dev typescript@5.3.3 @types/node@22.14.0
+# Install dependencies and development tools
+RUN npm install -g typescript@5.3.3 && \
+    npm install --save-dev @types/node@22.14.0 && \
+    npm ci --legacy-peer-deps
 
 # Copy the rest of the application
 COPY . .
 
 # Build the application
-RUN npm run build:client && \
+RUN echo "Building client..." && \
+    npm run build:client && \
+    echo "Building server..." && \
     npm run build:server && \
-    npm run postbuild:server
+    npm run postbuild:server && \
+    # Ensure all files have proper extensions
+    find dist -type f -name "*.js" -exec sh -c 'mv "$1" "${1%.js}.mjs"' _ {} \; && \
+    # Fix any remaining .ts imports in the build output
+    find dist -type f -name "*.mjs" -exec sed -i 's/\.ts['\'"']/.mjs\x27/g' {} +
 
 # ---- Production Stage ----
 FROM node:22-alpine

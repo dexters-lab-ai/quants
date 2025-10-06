@@ -1,5 +1,6 @@
 {
   "compilerOptions": {
+    "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "target": "ES2022",
     "outDir": "./dist/server",
@@ -13,7 +14,8 @@
     "paths": {
       "@/*": ["./server/*"]
     },
-    "preserveSymlinks": true
+    "preserveSymlinks": true,
+    "moduleDetection": "force"
   },
   "include": [
     "server/**/*.ts",
