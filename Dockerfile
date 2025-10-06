@@ -16,6 +16,12 @@ RUN npm ci --legacy-peer-deps
 # Copy the rest of the application
 COPY . .
 
+# Ensure the dist directory exists for the build
+RUN mkdir -p dist/server
+
+# Copy env.ts to the dist directory for the build
+COPY server/env.ts dist/server/
+
 # Build the application
 RUN npm run build:client && \
     npm run build:server && \
@@ -44,6 +50,9 @@ COPY --from=builder /app/public ./public
 # Copy required configuration files
 COPY --from=builder /app/ecosystem.config.cjs ./
 COPY --from=builder /app/.env* ./
+
+# Ensure env.ts is available in the server directory
+COPY --from=builder /app/server/env.ts ./dist/server/
 
 # Set working directory to server directory
 WORKDIR /app/dist/server
