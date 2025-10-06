@@ -22,15 +22,14 @@
     "allowJs": true,
     "checkJs": false,
     "types": ["node"],
-    "typeRoots": [
-      "./node_modules/@types"
-    ],
+    "typeRoots": ["./node_modules/@types"],
     "baseUrl": ".",
     "paths": {
       "@/*": ["./server/*"]
     },
     "moduleSuffixes": [".js", ".json"],
-    "allowImportingTsExtensions": false
+    "allowImportingTsExtensions": false,
+    "preserveSymlinks": true
   },
   "ts-node": {
     "esm": true,
