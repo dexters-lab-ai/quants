@@ -93,18 +93,28 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
 # Expose the port your application will run on
 EXPOSE ${PORT}
 
-# Start the application with detailed logging
-CMD sh -c '\
-  echo "🔍 Debug Info:" && \
-  echo "  - Current directory: $(pwd)" && \
-  echo "  - Entry point: $ENTRYPOINT" && \
-  echo "  - File exists: $(ls -la $(dirname "$ENTRYPOINT")/ 2>/dev/null || echo "Directory not found")" && \
-  echo "  - Node version: $(node --version)" && \
-  echo "  - NPM version: $(npm --version)" && \
-  echo "  - Environment variables: $(printenv | sort | grep -v "PASSWORD\|SECRET\|TOKEN\|KEY")" && \
-  echo "  - First 20 lines of entry point:" && \
-  head -n 20 "$ENTRYPOINT" 2>/dev/null || echo "  Could not read entry point file" && \
-  echo "" && \
-  echo "🚀 Starting application..." && \
-  exec node --no-warnings "$ENTRYPOINT"
-'
+# Create a startup script with debug info
+RUN echo '#!/bin/sh\
+  echo "🔍 Debug Info:"\
+  echo "  - Current directory: $(pwd)"\
+  echo "  - Entry point: $ENTRYPOINT"\
+  echo "  - Directory contents:"\
+  ls -la "$(dirname "$ENTRYPOINT")" 2>/dev/null || echo "    Directory not found"\
+  echo "  - Node version: $(node --version)"\
+  echo "  - NPM version: $(npm --version)"\
+  echo "  - Environment variables:"\
+  printenv | grep -v "PASSWORD\|SECRET\|TOKEN\|KEY" | sort | sed "s/^/    /"\
+  echo "  - First 20 lines of entry point:"\
+  if [ -f "$ENTRYPOINT" ]; then\
+    head -n 20 "$ENTRYPOINT"\
+  else\
+    echo "    Could not read entry point file"\
+  fi\
+  echo ""\
+  echo "🚀 Starting application..."\
+  exec node --no-warnings "$ENTRYPOINT"\
+' > /app/startup.sh && \
+  chmod +x /app/startup.sh
+
+# Start the application
+CMD ["/app/startup.sh"]
