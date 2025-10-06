@@ -48,23 +48,29 @@ COPY . .
 # Build the application
 RUN echo "Building application..." && \
     # First build the client
-    npm run build:client && \
+    npm run build:client || (echo "Client build failed" && exit 1) && \
     # Create dist directory if it doesn't exist
     mkdir -p dist/server && \
     # Copy server files for tsx to run directly
+    echo "Copying server files..." && \
     cp -r server/* dist/server/ 2>/dev/null || : && \
     # Copy non-TS files
-    npm run copy:server && \
-    # Build types
-    npm run build:types && \
+    echo "Running copy:server..." && \
+    npm run copy:server || (echo "copy:server script failed" && exit 1) && \
+    # Build types with more verbose output
+    echo "Building TypeScript types..." && \
+    npx tsc --noEmit --skipLibCheck --pretty --project tsconfig.server.json || (echo "TypeScript type checking failed" && exit 1) && \
     # Verify the build
     echo "Verifying server build..." && \
+    echo "Contents of dist/server/:" && \
+    find dist/server/ -type f -exec ls -la {} \; 2>/dev/null || echo "No files found in dist/server" && \
     if [ ! -f "dist/server/index.ts" ] && [ ! -f "dist/server/index.js" ]; then \
         echo "Error: Server entry point not found after build" && \
-        echo "Files in dist/server/:" && \
-        ls -la dist/server/ 2>/dev/null || echo "No files found"; \
+        echo "Searching for entry points..." && \
+        find dist/ -type f -name "*.ts" -o -name "*.js" | sort && \
         exit 1; \
-    fi
+    fi && \
+    echo "Build verification complete"
 
 # Verify build output
 RUN echo "Build completed. Contents of /app/dist:" && ls -la /app/dist/ && \

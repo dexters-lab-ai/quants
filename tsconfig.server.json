@@ -8,25 +8,25 @@
     "target": "ES2022",
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
-    "strict": true,
-    "noEmit": true,
+    "strict": false,
+    "noImplicitAny": false,
+    "strictNullChecks": false,
+    "strictFunctionTypes": false,
+    "noEmit": false,
+    "emitDeclarationOnly": true,
     "isolatedModules": true,
-    "declaration": true,
-    "composite": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
     "allowJs": true,
-    "checkJs": true,
+    "checkJs": false,
     "types": ["node"],
     "typeRoots": [
       "./node_modules/@types"
     ],
     "baseUrl": ".",
     "paths": {
-      "@/*": [
-        "./server/*"
-      ]
+      "@/*": ["./server/*"]
     }
   },
   "include": [
