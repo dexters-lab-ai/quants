@@ -7,7 +7,7 @@ find dist -type f -name "*.js" | while read -r file; do
 done
 
 # Fix any remaining .ts imports in .mjs files
-find dist -type f -name "*.mjs" -exec sed -i.bak -e "s/\.ts['\"']/.mjs'\"'/g" {} \;
+find dist -type f -name "*.mjs" -exec sed -i.bak -E "s/\\.ts(['\"])/.mjs\\1/g" {} \;
 find dist -name "*.mjs.bak" -delete
 
 echo "✅ Fixed file extensions and imports"
