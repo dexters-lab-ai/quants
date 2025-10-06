@@ -1,29 +1,5 @@
-# ---- Base Stage for Dependencies ----
-FROM node:22-alpine AS deps
-
-# Install OS-level dependencies
-RUN apk add --no-cache \
-    python3 \
-    make \
-    g++ \
-    pkgconfig \
-    udev \
-    eudev-dev \
-    libusb-dev \
-    curl \
-    git
-
-WORKDIR /app
-
-# Copy package files first to leverage Docker layer caching
-COPY package*.json ./
-COPY tsconfig*.json ./
-
-# Install production dependencies only
-RUN npm ci --only=production --legacy-peer-deps --ignore-scripts
-
 # ---- Build Stage ----
-FROM node:22-alpine AS build
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 
@@ -41,69 +17,33 @@ RUN npm ci --legacy-peer-deps
 COPY . .
 
 # Build the application
-RUN echo "🚀 Building application..." && \
-    # Build the client
-    npm run build:client || (echo "❌ Client build failed" && exit 1) && \
-    # Build the server
-    npm run build:server || (echo "❌ Server build failed" && exit 1) && \
-    # Run postbuild steps
-    npm run postbuild:server || (echo "❌ Postbuild failed" && exit 1) && \
-    # Fix imports in compiled files
-    npm run fix-imports || echo "⚠️  Fixing imports had issues but continuing..." && \
-    # Create dist/server directory if it doesn't exist
-    mkdir -p dist/server && \
-    # Find and copy the server entry point
-    if [ -f "dist/server/server/server.js" ]; then \
-        echo "✅ Found server entry at dist/server/server/server.js" && \
-        cp dist/server/server/server.js dist/server/index.js; \
-    elif [ -f "dist/server/index.js" ]; then \
-        echo "✅ Found server entry at dist/server/index.js"; \
-    elif [ -f "dist/server/server.js" ]; then \
-        echo "✅ Found server entry at dist/server/server.js" && \
-        cp dist/server/server.js dist/server/index.js; \
-    else \
-        echo "❌ Error: Could not find server entry point" && \
-        find dist -type f -name "*.js" | sort && \
-        exit 1; \
-    fi && \
-    # Copy all necessary files
-    echo "📂 Copying necessary files..." && \
-    cp -r dist/server/server/* dist/server/ 2>/dev/null || : && \
-    cp package*.json dist/server/ 2>/dev/null || : && \
-    cp .env* dist/server/ 2>/dev/null || : && \
-    cp ecosystem.config.cjs dist/server/ 2>/dev/null || : && \
-    # Copy node_modules for production
-    echo "📦 Copying node_modules..." && \
-    cp -r node_modules dist/server/ && \
-    # Fix any remaining .ts imports
-    find dist/server -type f -name "*.js" -exec sed -i 's/\.ts['\"']/.js\x27/g' {} + && \
-    # Verify final structure
-    echo "📂 Final server directory structure:" && ls -la dist/server/ && \
-    echo "✅ Build completed successfully"
+RUN npm run build:client && \
+    npm run build:server && \
+    npm run postbuild:server
 
 # ---- Production Stage ----
 FROM node:22-alpine
 
 # Install runtime dependencies
-RUN apk add --no-cache \
-    libusb \
-    udev \
-    curl
+RUN apk add --no-cache libusb udev curl
 
 WORKDIR /app
 
 # Set production environment
 ENV NODE_ENV=production
-ENV PORT=3000
+ENV PORT=3001
 
-# Copy only the necessary files from build stage
-COPY --from=build /app/dist ./dist
-
-# Copy package.json for production dependencies
-COPY --from=build /app/package*.json ./
-
-# Install production dependencies only
+# Copy package files and install only production dependencies
+COPY package*.json ./
 RUN npm ci --only=production --legacy-peer-deps
+
+# Copy built files from builder
+COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/public ./public
+
+# Copy required configuration files
+COPY --from=builder /app/ecosystem.config.cjs ./
+COPY --from=builder /app/.env* ./
 
 # Set working directory to server directory
 WORKDIR /app/dist/server
@@ -119,7 +59,7 @@ RUN echo "🔍 Verifying build..." && \
     if grep -r "\.ts['\"]" .; then \
         echo "⚠️  Warning: Found .ts imports in the build output"; \
         # Fix remaining .ts imports as a fallback
-        find . -type f -name "*.js" -exec sed -i 's/\.ts['\"']/.js\x27/g' {} +; \
+        find . -type f -name "*.js" -exec sed -i 's/\.ts['\'"']/.js\x27/g' {} +; \
     fi && \
     echo "✅ Build verified"
 

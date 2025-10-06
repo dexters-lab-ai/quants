@@ -14,21 +14,12 @@
     "clean:dist": "rimraf dist",
     "build:server": "tsc --project tsconfig.server.json",
     "postbuild:server": "tsc-alias -p tsconfig.server.json",
-    "copy:assets": "node --import tsx scripts/copy-assets.ts || echo '⚠️  Asset copy had issues but continuing...'",
-    "copy:server": "node --import tsx scripts/copy-server-files.ts || echo '⚠️  Server file copy had issues but continuing...'",
-    "build:types": "tsc --emitDeclarationOnly --project tsconfig.server.json --outDir dist/server || echo '⚠️  Type generation had issues but continuing...'",
-    "ensure-entrypoint": "node scripts/ensure-entrypoint.js || echo '⚠️  Could not ensure entry point but continuing...'",
-    "verify:build": "node --import tsx scripts/verify-build.ts || echo '⚠️  Build verification had issues but continuing...'",
-    "build": "echo '🚀 Starting build process...' && npm run clean:dist && npm run build:client && npm run build:server && npm run postbuild:server && npm run fix-imports && npm run verify-imports && npm run copy:assets || echo '⚠️  Asset copy had issues but continuing...' && npm run copy:server || echo '⚠️  Server file copy had issues but continuing...' && npm run build:types || echo '⚠️  Type generation had issues but continuing...' && echo '✅ Build completed successfully'",
-    "build:prod": "NODE_ENV=production npm run build",
-    "preview": "vite preview",
+    "build": "npm run clean:dist && npm run build:client && npm run build:server && npm run postbuild:server",
     "start": "NODE_ENV=production node --import tsx dist/server/index.js",
     "start:dev": "node --import tsx server/index.ts",
     "start:pm2": "NODE_ENV=production pm2-runtime start ecosystem.config.cjs --node-args='--import=tsx'",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint . --ext .ts,.tsx --fix",
-    "fix-imports": "node --import tsx scripts/fix-imports.js",
-    "verify-imports": "node --import tsx scripts/verify-imports.js"
+    "lint": "eslint . --ext .ts,.tsx --fix"
   },
   "dependencies": {
     "@google/genai": "^1.16.0",
