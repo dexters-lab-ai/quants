@@ -86,13 +86,13 @@ RUN echo "🔍 Verifying build..." && \
 # Set working directory to the app root
 WORKDIR /app
 
-# Health check
+# Health check - using /api/health as per the error message
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:${PORT}/health || exit 1
+    CMD curl -f http://localhost:${PORT}/api/health || exit 1
 
 # Expose the port your application will run on
 EXPOSE ${PORT}
 
 # Start the application
-# Using direct node execution since we're using .mjs which is already ESM
-CMD sh -c 'echo "🚀 Starting application from $ENTRYPOINT" && node --no-warnings "$ENTRYPOINT"'
+# Directly run the compiled JavaScript file
+CMD ["node", "--no-warnings", "dist/server/server/index.mjs"]
