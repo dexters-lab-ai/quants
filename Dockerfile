@@ -13,6 +13,9 @@ COPY tsconfig*.json ./
 # Install all dependencies including devDependencies
 RUN npm ci --legacy-peer-deps
 
+# Install @types/node explicitly to ensure it's available during build
+RUN npm install --save-dev @types/node@22.14.0
+
 # Copy the rest of the application
 COPY . .
 
