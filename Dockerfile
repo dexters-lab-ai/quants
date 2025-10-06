@@ -20,14 +20,16 @@ COPY . .
 
 # Build the application
 RUN echo "Building client..." && \
-    npm run build:client && \
-    echo "Building server..." && \
+    npm run build:client
+
+# Build server separately to handle any specific requirements
+RUN echo "Building server..." && \
     npm run build:server && \
-    npm run postbuild:server && \
-    # Ensure all files have proper extensions
-    find dist -type f -name "*.js" -exec sh -c 'mv "$1" "${1%.js}.mjs"' _ {} \; && \
-    # Fix any remaining .ts imports in the build output
-    find dist -type f -name "*.mjs" -exec sed -i 's/\.ts['\'"']/.mjs\x27/g' {} +
+    npm run postbuild:server
+
+# Fix file extensions and imports using our script
+RUN chmod +x scripts/fix-imports.sh && \
+    ./scripts/fix-imports.sh
 
 # ---- Production Stage ----
 FROM node:22-alpine

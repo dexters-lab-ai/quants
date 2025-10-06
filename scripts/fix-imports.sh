@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+
+# Find all .js files and rename them to .mjs
+find dist -type f -name "*.js" | while read -r file; do
+  mv "$file" "${file%.js}.mjs"
+done
+
+# Fix any remaining .ts imports in .mjs files
+find dist -type f -name "*.mjs" -exec sed -i.bak -e "s/\.ts['\"']/.mjs'\"'/g" {} \;
+find dist -name "*.mjs.bak" -delete
+
+echo "✅ Fixed file extensions and imports"
