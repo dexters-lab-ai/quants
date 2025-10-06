@@ -36,24 +36,24 @@ FROM deps AS build
 
 WORKDIR /app
 
-# Install build dependencies
 RUN npm install -g typescript tsx
 
 # Copy package files and install dev dependencies
 COPY package*.json ./
 RUN npm install --legacy-peer-deps
+
 # Copy the rest of the application
 COPY . .
 
 # Build the server files
 RUN echo "Building TypeScript server files..." && \
-    npx tsc --project tsconfig.server.json --outDir dist/server && \
+    npx tsc --project tsconfig.server.json && \
     echo "Copying non-TS server files..." && \
     find server -type f \( -name '*.json' -o -name '*.ejs' -o -name '*.html' \) -exec cp --parents {} dist/ \; && \
     echo "Building client..." && \
     npm run build:client
 
-# Verify the build output
+# Verify build output
 RUN echo "Build completed. Contents of /app/dist:" && ls -la /app/dist/ && \
     echo "Contents of /app/dist/server:" && ls -la /app/dist/server/ 2>/dev/null || (echo "No server directory found" && mkdir -p /app/dist/server)
 
@@ -97,7 +97,9 @@ RUN echo "Contents of /app/dist/server:" && ls -la /app/dist/server/ 2>/dev/null
 # Ensure the server entry point exists
 RUN if [ ! -f "/app/dist/server/index.js" ]; then \
       echo "Error: Server entry point not found in production image" && \
-      echo "Trying to find alternative entry points..." && \
+      echo "Files in /app/dist/server/:" && \
+      ls -la /app/dist/server/ 2>/dev/null || echo "No files found"; \
+      echo "Searching for JavaScript entry points..." && \
       find /app/dist -name "*.js" | grep -i "index" || echo "No JavaScript entry points found"; \
       exit 1; \
     fi
@@ -110,12 +112,10 @@ RUN if [ -d "/app/public" ]; then \
     fi
 
 # Expose the port your application will run on
-
-# Expose the port your application will run on.
 EXPOSE 3000
 
 # List the contents of the dist directory for debugging
 RUN echo "Contents of /app/dist:" && ls -la /app/dist
 
-# Start the application using the local pm2 executable
+# Start the application using PM2
 CMD ["npm", "run", "start:pm2"]
