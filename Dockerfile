@@ -47,10 +47,15 @@ COPY . .
 
 # Build the application
 RUN echo "Building application..." && \
+    # First build the client
     npm run build:client && \
-    npm run build:server && \
+    # Then build the server with the correct TypeScript configuration
+    npx tsc --project tsconfig.server.json --outDir dist/server --moduleResolution node --esModuleInterop true --target ES2022 --module ESNext --allowSyntheticDefaultImports --resolveJsonModule --skipLibCheck --forceConsistentCasingInFileNames --strict && \
+    # Copy non-TS files
     npm run copy:server && \
+    # Build types
     npm run build:types && \
+    # Verify the build
     echo "Verifying server build..." && \
     if [ ! -f "dist/server/index.js" ]; then \
         echo "Error: Server entry point not found after build" && \
