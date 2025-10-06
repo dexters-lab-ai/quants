@@ -4,7 +4,7 @@ import path from 'path';
 export default {
   apps: [{
     name: "quants-cafe",
-    cwd: "/app",
+    cwd: "__dirname",
     script: "node",
     args: ["--import=tsx", "dist/server/index.js"],
     interpreter: "none",
