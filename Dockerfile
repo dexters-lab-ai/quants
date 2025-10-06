@@ -13,14 +13,13 @@ RUN apk add --no-cache \
     libusb-dev \
     curl
 
-# Add a cache-busting layer that always runs
-RUN echo "Build time: $(date)" > /tmp/build_time.txt
+WORKDIR /app
 
-# Add a cache-busting argument to force rebuilds
-ARG CACHEBUST=1
+# Copy package files first to leverage Docker layer caching
+COPY package*.json ./
 
 # Install dependencies with legacy peer deps and ignore scripts
-RUN echo "Cache bust: $CACHEBUST" && rm -rf node_modules .npm /root/.npm && npm cache clean --force && npm install --legacy-peer-deps --ignore-scripts
+RUN npm install --legacy-peer-deps --ignore-scripts
 
 # Install rollup for the correct platform
 RUN npm install --legacy-peer-deps @rollup/rollup-linux-x64-musl
