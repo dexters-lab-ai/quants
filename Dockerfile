@@ -61,31 +61,20 @@ RUN if [ -d "/app/public" ]; then \
 COPY --from=builder /app/ecosystem.config.cjs ./
 COPY --from=builder /app/.env* ./
 
-# Ensure env.ts is available in the server directory
 COPY --from=builder /app/server/env.ts ./dist/server/
 
 # Set working directory to server directory
 WORKDIR /app/dist/server
 
-# Verify the build
-RUN echo "🔍 Verifying build..." && \
-    if [ ! -f "index.js" ]; then \
-        echo "❌ Error: No entry point found (index.js)"; \
-        ls -la; \
-        exit 1; \
-    fi && \
-    # Check for common import issues
-    if grep -r "\.ts['\"]" .; then \
-        echo "⚠️  Warning: Found .ts imports in the build output"; \
-        # Fix remaining .ts imports as a fallback
-        find . -type f -name "*.js" -exec sed -i 's/\.ts['\'"']/.js\x27/g' {} +; \
-    fi && \
-    echo "✅ Build verified"
+# Simple build verification
+RUN echo "Verifying build..." && \
+    [ -f "index.js" ] || (echo "Error: No entry point found (index.js)" && ls -la && exit 1) && \
+    echo "Build verified"
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD curl -f http://localhost:${PORT}/health || exit 1
-
+{{ ... }}
 # Expose the port your application will run on
 EXPOSE ${PORT}
 
