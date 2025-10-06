@@ -47,32 +47,20 @@ const allowedOrigins = [
     'https://quants.sliplane.app/'
 ];
 
+// Single, properly typed CORS options object
 const corsOptions: cors.CorsOptions = {
-    origin: (origin, callback) => {
-        if (!origin || allowedOrigins.indexOf(origin) !== -1) {
+    origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
+        if (!origin || allowedOrigins.some(allowed => 
+            origin === allowed || 
+            origin.replace(/\/$/, '') === allowed.replace(/\/$/, '')
+        )) {
             callback(null, true);
         } else {
             callback(new Error('Not allowed by CORS'));
         }
-    }
+    methods: ["GET", "POST"],
+    credentials: true
 };
-
-
-// Define CORS options with proper types
-const corsOptions = {
-  origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
-    if (!origin || allowedOrigins.some(allowed => 
-      origin === allowed || 
-      origin.replace(/\/$/, '') === allowed.replace(/\/$/, '')
-    )) {
-      callback(null, true);
-    } else {
-      callback(new Error('Not allowed by CORS'));
-    }
-  },
-  methods: ["GET", "POST"],
-  credentials: true
-} as const;
 
 // Create Socket.IO server with CORS options
 const io = new SocketIOServer(server, { cors: corsOptions });
