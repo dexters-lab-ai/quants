@@ -4,7 +4,7 @@
     "moduleResolution": "NodeNext",
     "target": "ES2022",
     "outDir": "./dist/server",
-    "rootDir": "./server",
+    "rootDir": ".",
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
     "strict": true,
@@ -36,8 +36,7 @@
   },
   "include": [
     "server/**/*",
-    "scripts/**/*.ts",
-    "types/**/*.d.ts"
+    "scripts/**/*.ts"
   ],
   "exclude": [
     "node_modules",
