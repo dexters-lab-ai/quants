@@ -22,19 +22,18 @@
     "allowJs": true,
     "checkJs": false,
     "types": ["node"],
-    "typeRoots": ["./node_modules/@types"],
+    "typeRoots": [
+      "./node_modules/@types"
+    ],
     "baseUrl": ".",
     "paths": {
       "@/*": ["./server/*"]
     },
     "moduleSuffixes": [".js", ".json"],
     "allowImportingTsExtensions": false,
-    "preserveSymlinks": true
-  },
-  "ts-node": {
-    "esm": true,
-    "experimentalSpecifierResolution": "node",
-    "transpileOnly": true
+    "preserveSymlinks": true,
+    "moduleDetection": "force",
+    "lib": ["ES2022"]
   },
   "include": [
     "server/**/*.ts",

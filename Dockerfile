@@ -13,13 +13,8 @@ COPY tsconfig*.json ./
 # Install all dependencies including devDependencies
 RUN npm ci --legacy-peer-deps
 
-# Install TypeScript and required types with explicit paths
-RUN npm install --save-dev typescript@5.3.3 @types/node@22.14.0 && \
-    npm install -g typescript@5.3.3 && \
-    npm link typescript && \
-    echo "TypeScript version: $(tsc --version)" && \
-    echo "Node types installed at: $(find /app/node_modules -name 'node' -type d | grep '@types/node')" && \
-    ls -la /app/node_modules/@types/
+# Install TypeScript and required types
+RUN npm install --save-dev typescript@5.3.3 @types/node@22.14.0
 
 # Copy the rest of the application
 COPY . .
@@ -30,15 +25,9 @@ RUN mkdir -p dist/server
 # Copy env.ts to the dist directory for the build
 COPY server/env.ts dist/server/
 
-# Build the application with detailed diagnostics
+# Build the application
 RUN npm run build:client && \
-    echo "=== Starting TypeScript build ===" && \
-    echo "Current directory: $(pwd)" && \
-    echo "TypeScript version: $(npx tsc --version)" && \
-    echo "Node types path: $(find /app/node_modules -name 'index.d.ts' | grep '@types/node' || echo 'Node types not found')" && \
-    echo "TypeScript config: $(cat tsconfig.server.json)" && \
-    npx tsc --project tsconfig.server.json --listFiles --traceResolution && \
-    npx tsc --project tsconfig.server.json --diagnostics && \
+    npm run build:server && \
     npm run postbuild:server
 
 # ---- Production Stage ----
