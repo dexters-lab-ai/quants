@@ -33,7 +33,7 @@
     "allowImportingTsExtensions": false,
     "preserveSymlinks": true,
     "moduleDetection": "force",
-    "lib": ["ES2022"]
+    "lib": ["ES2022", "DOM"]
   },
   "include": [
     "server/**/*.ts",
