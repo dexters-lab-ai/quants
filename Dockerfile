@@ -39,28 +39,37 @@ WORKDIR /app
 # Install build dependencies
 RUN npm install -g typescript tsx
 
-# Run the production build with more verbose output
-RUN echo "Current directory: $(pwd)" && ls -la
+# Install build dependencies
+RUN npm install -g typescript tsx
 
-# First, build the TypeScript files
-RUN echo "Building TypeScript files..." && npm run build:server
+# Create necessary directories
+RUN mkdir -p /app/dist/server
 
-# Then copy the server files
-RUN echo "Copying server files..." && npm run copy:server
+# Copy all files first
+COPY . .
 
-# Build the client
-RUN echo "Building client..." && npm run build:client
+# Build the server files
+RUN echo "Building TypeScript server files..." && \
+    npm run build:server && \
+    echo "Copying server files..." && \
+    npm run copy:server && \
+    echo "Building client..." && \
+    npm run build:client
 
 # Verify the build output
-RUN echo "Build completed. Contents of /app/dist:" && ls -la /app/dist/
-RUN echo "Contents of /app/dist/server:" && ls -la /app/dist/server/ 2>/dev/null || (echo "No server directory found" && mkdir -p /app/dist/server)
+RUN echo "Build completed. Contents of /app/dist:" && ls -la /app/dist/ && \
+    echo "Contents of /app/dist/server:" && ls -la /app/dist/server/ 2>/dev/null || (echo "No server directory found" && mkdir -p /app/dist/server)
 
 # Ensure the server entry point exists
 RUN if [ ! -f "/app/dist/server/index.js" ]; then \
       echo "Error: Server entry point not found" && \
-      echo "Files in /app/dist/server/:" && \
-      ls -la /app/dist/server/ 2>/dev/null || echo "No files found"; \
-      exit 1; \
+      echo "Trying to build directly with tsc..." && \
+      npx tsc --project tsconfig.server.json --outDir /app/dist/server server/index.ts && \
+      if [ ! -f "/app/dist/server/index.js" ]; then \
+        echo "Still couldn't find server entry point. Files in /app/dist/server/:" && \
+        ls -la /app/dist/server/ 2>/dev/null || echo "No files found"; \
+        exit 1; \
+      fi; \
     fi
 
 # ---- Production Stage ----
@@ -82,33 +91,34 @@ RUN npm install --omit=dev --legacy-peer-deps --ignore-scripts tsx
 
 # Copy built files and configuration
 RUN echo "Copying files from build stage..."
-RUN echo "Contents of build stage /app/dist:" && ls -la /app/dist/ 2>/dev/null || echo "No dist directory found in build stage"
-RUN echo "Contents of build stage /app/dist/server:" && ls -la /app/dist/server/ 2>/dev/null || echo "No server directory found in build stage"
 
 # Create necessary directories
 RUN mkdir -p /app/dist/server
 
-# Copy files from build stage
+# Copy the entire dist directory from build stage
 COPY --from=build /app/dist/ ./dist/
 
+# Copy the ecosystem config
+COPY --from=build /app/ecosystem.config.cjs ./
+
 # Verify the files were copied
-RUN echo "Contents after copying dist:" && ls -la /app/dist/
-RUN echo "Contents of server directory:" && ls -la /app/dist/server/ 2>/dev/null || (echo "No server directory found" && mkdir -p /app/dist/server)
+RUN echo "Contents of /app/dist:" && ls -la /app/dist/
+RUN echo "Contents of /app/dist/server:" && ls -la /app/dist/server/ 2>/dev/null || echo "No server directory found"
 
 # Ensure the server entry point exists
 RUN if [ ! -f "/app/dist/server/index.js" ]; then \
       echo "Error: Server entry point not found in production image" && \
-      echo "Files in /app/dist/server/:" && \
-      ls -la /app/dist/server/ 2>/dev/null || echo "No files found"; \
+      echo "Trying to find alternative entry points..." && \
+      find /app/dist -name "*.js" | grep -i "index" || echo "No JavaScript entry points found"; \
       exit 1; \
     fi
+
 # Copy public directory if it exists, otherwise create an empty one
 RUN if [ -d "/app/public" ]; then \
-        cp -r /app/public ./public; \
+      cp -r /app/public ./public; \
     else \
-        mkdir -p public; \
+      mkdir -p public; \
     fi
-COPY --from=build /app/ecosystem.config.cjs ./
 
 # Expose the port your application will run on
 
