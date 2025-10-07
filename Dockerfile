@@ -14,7 +14,6 @@ COPY tsconfig*.json ./
 RUN npm install -g typescript@5.3.3 && \
     npm install --save-dev @types/node@22.14.0 && \
     npm ci --legacy-peer-deps
-
 # Copy the rest of the application
 COPY . .
 
@@ -27,10 +26,6 @@ RUN echo "Building server..." && \
     npm run build:server && \
     npm run postbuild:server
 
-# Fix file extensions and imports using our script
-RUN chmod +x scripts/fix-imports.sh && \
-    ./scripts/fix-imports.sh
-
 # ---- Production Stage ----
 FROM node:22-alpine
 
@@ -40,8 +35,9 @@ RUN apk add --no-cache libusb udev curl
 WORKDIR /app
 
 # Set production environment
-ENV NODE_ENV=production
-ENV PORT=3001
+ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
+ENV VITE_SOCKET_URL=${VITE_SOCKET_URL}
+ENV VITE_PUBLIC_APP_URL=${VITE_PUBLIC_APP_URL}
 
 # Copy package files and install only production dependencies
 COPY package*.json ./
@@ -49,6 +45,7 @@ RUN npm ci --only=production --legacy-peer-deps
 
 # Copy built files from builder
 COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/public ./public
 # Only copy public directory if it exists
 RUN if [ -d "/app/public" ]; then \
       mkdir -p public && \
@@ -63,7 +60,7 @@ COPY --from=builder /app/server/env.ts ./dist/server/
 
 # Verify the build output, surface entry point, and persist it for runtime
 RUN set -e; \
-    echo "🔍 Verifying build..."; \
+    echo "Verifying build..."; \
     if [ -f "/app/dist/server/server/index.mjs" ]; then \
         ENTRYPOINT="/app/dist/server/server/index.mjs"; \
     elif [ -f "/app/dist/server/server/index.js" ]; then \
@@ -73,17 +70,17 @@ RUN set -e; \
     elif [ -f "/app/dist/server/index.js" ]; then \
         ENTRYPOINT="/app/dist/server/index.js"; \
     else \
-        echo "❌ Error: No entry point found in /app/dist/server"; \
+        echo "Error: No entry point found in /app/dist/server"; \
         echo "Build output in /app/dist:"; \
         find /app/dist -type f; \
         exit 1; \
     fi; \
-    echo "✅ Found entry point at $ENTRYPOINT"; \
-    echo "📄 First 10 lines of entry point:"; \
+    echo "Found entry point at $ENTRYPOINT"; \
+    echo "First 10 lines of entry point:"; \
     head -n 10 "$ENTRYPOINT" || true; \
     echo "..."; \
     echo "$ENTRYPOINT" > /app/.entrypoint-path; \
-    echo "📋 Will use entry point: $(cat /app/.entrypoint-path)"
+    echo "Will use entry point: $(cat /app/.entrypoint-path)"
 
 # Set working directory to the app root
 WORKDIR /app

@@ -13,10 +13,12 @@
 const isProduction = import.meta.env.PROD;
 
 // Use the production domain if in production, otherwise use the local server.
+const PROD_DOMAIN = import.meta.env.VITE_PUBLIC_APP_URL || 'https://quants.sliplane.app';
+
 export const API_BASE_URL = isProduction
-  ? 'https://placeholder.digitalocean.com'
+  ? `${PROD_DOMAIN}`
   : 'http://localhost:3001';
 
 export const SOCKET_URL = isProduction
-  ? 'https://placeholder.digitalocean.com'
+  ? `${PROD_DOMAIN}`
   : 'http://localhost:3001';
