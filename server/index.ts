@@ -1,4 +1,4 @@
-import './env.ts';
+import './env.js';
 
 import { connectDB } from './db.js';
 import { startServer } from './server.js';
