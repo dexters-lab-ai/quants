@@ -112,6 +112,7 @@ type EmitToMainThread = (message:
 class CafeService {
   private rooms: Map<string, CafeRoomState> = new Map();
   private emitToMain: EmitToMainThread | null = null;
+  private conversationEndHandler?: (roomId: string, agentIds: string[]) => void;
   
   // Track conversation topics and their cooldowns
   private topicCooldown = new Map<string, number>();
@@ -148,6 +149,10 @@ class CafeService {
   public initialize(emitCallback: EmitToMainThread) {
     this.emitToMain = emitCallback;
     console.log('[CafeService] Initialized.');
+  }
+
+  public onConversationEnded(handler: (roomId: string, agentIds: string[]) => void) {
+    this.conversationEndHandler = handler;
   }
   
   public setPauseState(isPaused: boolean, until?: number) {
@@ -619,10 +624,6 @@ class CafeService {
         // Update the room state to reflect the turn change
         room.isGenerating = false;
         room.turnGenerationStartTime = null;
-        
-        // Use the centralized turn change handler
-        await this.handleTurnChange(roomId, speaker, listener);
-
       } else {
         console.warn(`[CafeService] Agent ${speaker.name} generated an empty response.`);
       }
@@ -664,6 +665,8 @@ class CafeService {
       const lowerCaseText = newTurnText.toLowerCase();
       if (endConversationCues.some(cue => lowerCaseText.includes(cue))) {
         console.log(`[CafeService] TRACE: [Room ${roomId}] End of conversation detected. Destroying room.`);
+        const agentsLeaving = room.agents.map(agent => agent.id);
+        this.conversationEndHandler?.(roomId, agentsLeaving);
         // Use a short delay to allow the final message to be seen on the client
         setTimeout(() => {
           this.destroyRoom(roomId);
