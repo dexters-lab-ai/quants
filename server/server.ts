@@ -98,12 +98,22 @@ app.use('/api', apiRoutes(arenaWorker, autonomyWorker));
 
 // --- PRODUCTION STATIC FILE SERVING ---
 if (process.env.NODE_ENV === 'production') {
-    const clientBuildPath = path.join(__dirname, '..', '..', 'client');
-    // FIX: Added the root path `'/'` to `app.use` to resolve a method overload ambiguity, which was causing TypeScript to misinterpret the static middleware as a path parameter due to conflicting global DOM types.
-    app.use('/', express.static(clientBuildPath));
+    const clientBuildPath = path.join(__dirname, '..', 'client');
+
+    app.use(
+      '/',
+      express.static(clientBuildPath, {
+        maxAge: '1d',
+        immutable: true,
+        setHeaders: (res, servedPath) => {
+          if (servedPath.endsWith('.vrm')) {
+            res.setHeader('Content-Type', 'application/octet-stream');
+          }
+        }
+      })
+    );
     console.log(`[Server] Serving static files from: ${clientBuildPath}`);
-    
-    // FIX: Explicitly typed request and response objects with `express.Request` and `express.Response` to resolve conflicts with global DOM types, fixing errors where `app.get` was misinterpreted and `res.sendFile` was not found.
+
     app.get('*', (req: express.Request, res: express.Response) => {
         res.sendFile(path.join(clientBuildPath, 'index.html'));
     });
