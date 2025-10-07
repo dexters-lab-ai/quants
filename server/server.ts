@@ -10,6 +10,7 @@ import apiRoutes from './routes/api.js';
 import { PRESET_AGENTS } from '../lib/presets/agents.js';
 import { Worker } from 'worker_threads';
 import path from 'node:path';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 // FIX: Imported `Room` type from its canonical source in `lib/types` instead of from the state store to resolve module export errors.
 import { Room } from '../lib/types/index.js';
@@ -74,8 +75,23 @@ app.use(cors(corsOptions));
 app.use(express.json({ limit: '10mb' }));
 
 // Create worker threads
-const arenaWorker = new Worker(path.join(__dirname, 'workers/arena.worker.js'));
-const autonomyWorker = new Worker(path.join(__dirname, 'workers/autonomy.worker.js'));
+function resolveWorkerFile(name: string) {
+    const workerDir = path.join(__dirname, 'workers');
+    const mjsPath = path.join(workerDir, `${name}.mjs`);
+    if (fs.existsSync(mjsPath)) {
+        return mjsPath;
+    }
+
+    const jsPath = path.join(workerDir, `${name}.js`);
+    if (fs.existsSync(jsPath)) {
+        return jsPath;
+    }
+
+    throw new Error(`Worker file not found for ${name} in ${workerDir}`);
+}
+
+const arenaWorker = new Worker(resolveWorkerFile('arena.worker'));
+const autonomyWorker = new Worker(resolveWorkerFile('autonomy.worker'));
 
 // API Routes
 app.use('/api', apiRoutes(arenaWorker, autonomyWorker));

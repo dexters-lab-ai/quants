@@ -8,8 +8,8 @@ done
 
 # Update import specifiers that still reference .js files
 find dist -type f -name "*.mjs" -exec sed -i.bak \
-  -e "s/\(from ['\"]\([^'\"]*\)\)\.js\(['\"]\)/\1.mjs\3/g" \
-  -e "s/^\(import ['\"]\([^'\"]*\)\)\.js\(['\"]\)/\1.mjs\3/g" {} \;
+  -e "s/\(from ['\"]\([^'\"]\+\)\)\.js\(['\"]\)/\1.mjs\3/g" \
+  -e "s/^\(import ['\"]\([^'\"]\+\)\)\.js\(['\"]\)/\1.mjs\3/g" {} \;
 
 # Fix any remaining .ts imports in .mjs files
 find dist -type f -name "*.mjs" -exec sed -i.bak -E "s/\.ts(['\"])/.mjs\\1/g" {} \;
