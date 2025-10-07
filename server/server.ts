@@ -98,7 +98,7 @@ app.use('/api', apiRoutes(arenaWorker, autonomyWorker));
 
 // --- PRODUCTION STATIC FILE SERVING ---
 if (process.env.NODE_ENV === 'production') {
-    const clientBuildPath = path.join(__dirname, '..', 'client');
+    const clientBuildPath = path.resolve(__dirname, '..', '..', 'client');
 
     app.use(
       '/',
