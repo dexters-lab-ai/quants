@@ -493,7 +493,7 @@ export default (arenaWorker: Worker, autonomyWorker: Worker) => {
     // POST /api/brainstorm
     router.post('/brainstorm', async (req, res) => {
         const { keywords } = req.body;
-        const apiKey = process.env.GEMINI_API_KEY;
+        const apiKey = process.env.OPENAI_BRAINSTORM_KEY || process.env.OPENAI_API_KEY;
         if (!apiKey) {
             return res.status(500).json({ message: 'Brainstorm feature is not configured on the server.' });
         }
@@ -502,13 +502,15 @@ export default (arenaWorker: Worker, autonomyWorker: Worker) => {
         }
 
         try {
-            const ai = new GoogleGenAI({ apiKey });
+            const client = new OpenAI({ apiKey });
             const prompt = `Brainstorm a detailed, first-person personality for an AI agent in a SocialFi simulation called "Quants Café". The agent's personality should be based on these keywords: "${keywords}". The description should be under 80 words.`;
-            const response = await ai.models.generateContent({
-                model: 'gemini-2.5-flash',
-                contents: prompt,
+            const completion = await client.responses.create({
+                model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
+                input: prompt,
             });
-            res.json({ personality: response.text ?? '' });
+
+            const personality = completion.output_text?.trim() ?? '';
+            res.json({ personality });
         } catch (error) {
             console.error('Brainstorm error:', error);
             res.status(500).json({ message: 'Failed to brainstorm personality.' });
