@@ -71,7 +71,8 @@ const io = new SocketIOServer(server, { cors: corsOptions });
 
 const PORT = process.env.PORT || 3001;
 const HOST = '0.0.0.0'; // Listen on all available network interfaces
-const modelsDirectory = path.resolve(__dirname, '..', 'public', 'models');
+const modelsPublicDirectory = path.resolve(__dirname, '..', 'public', 'models');
+const modelsClientDirectory = path.resolve(__dirname, '..', '..', 'client', 'models');
 
 // Middlewares
 app.use(cors(corsOptions));
@@ -119,12 +120,27 @@ app.get('/models/:file', async (req, res) => {
             return res.status(400).json({ error: 'Invalid model path' });
         }
 
-        const filePath = path.resolve(modelsDirectory, requestedFile);
-        if (!filePath.startsWith(modelsDirectory)) {
+        let filePath = path.resolve(modelsPublicDirectory, requestedFile);
+        if (!filePath.startsWith(modelsPublicDirectory)) {
             return res.status(403).json({ error: 'Access to this resource is not allowed.' });
         }
 
-        const stats = await fsPromises.stat(filePath);
+        let stats: fs.Stats;
+        try {
+            stats = await fsPromises.stat(filePath);
+        } catch (error: any) {
+            if (error?.code === 'ENOENT' && modelsClientDirectory) {
+                const alternativePath = path.resolve(modelsClientDirectory, requestedFile);
+                if (alternativePath.startsWith(modelsClientDirectory)) {
+                    stats = await fsPromises.stat(alternativePath);
+                    filePath = alternativePath;
+                } else {
+                    throw error;
+                }
+            } else {
+                throw error;
+            }
+        }
         if (!stats.isFile()) {
             return res.status(404).json({ error: 'Model not found' });
         }
