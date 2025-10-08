@@ -30,6 +30,51 @@
     top: 0;
     justify-content: space-between;
 }
+
+.cafeMusicController {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 10px 16px;
+    background: rgba(10, 10, 10, 0.65);
+    border: 1px solid var(--Neutral-30);
+    border-radius: 12px;
+    backdrop-filter: blur(8px);
+    max-width: 420px;
+    min-width: 280px;
+}
+
+.cafeMusicMeta {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+}
+
+.cafeMusicMeta .icon {
+    font-size: 28px;
+    color: var(--brand-primary-light);
+}
+
+.cafeMusicStatus {
+    font-weight: 600;
+    color: white;
+}
+
+.cafeMusicPrompt {
+    font-size: 12px;
+    color: var(--Neutral-70);
+}
+
+.cafeMusicError {
+    font-size: 12px;
+    color: var(--brand-error, #ff6b6b);
+}
+
+.cafeMusicActions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
 .arenaUiOverlay.bottom {
     bottom: 0;
     flex-direction: column;

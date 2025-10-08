@@ -20,7 +20,8 @@
   "include": [
     "server/**/*.ts",
     "scripts/**/*.ts",
-    "env.ts"
+    "env.ts",
+    "lib/types/**/*.d.ts"
   ],
   "exclude": [
     "node_modules",

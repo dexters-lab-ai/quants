@@ -1,5 +1,15 @@
 import { usersCollection, agentsCollection } from '../db.js';
 
+const OPENAI_KEY_PREFIXES = ['sk-', 'rk-'];
+
+const looksLikeOpenAIKey = (key: string): boolean =>
+  OPENAI_KEY_PREFIXES.some(prefix => key.startsWith(prefix));
+
+const toOpenAIKey = (raw: unknown): string | null => {
+  if (typeof raw !== 'string') return null;
+  return looksLikeOpenAIKey(raw) ? raw : null;
+};
+
 class ApiKeyService {
   private keyPool: string[] = [];
   private currentPoolIndex = 0;
@@ -23,13 +33,28 @@ class ApiKeyService {
       ).toArray();
 
       usersWithKeys.forEach(u => {
-        if (u.userApiKey) keySet.add(u.userApiKey);
+        const normalized = toOpenAIKey(u.userApiKey);
+        if (normalized) {
+          keySet.add(normalized);
+        } else if (typeof u.userApiKey === 'string') {
+          const suffix = u.userApiKey.slice(-4);
+          console.warn(
+            `[ApiKeyService] Ignoring non-OpenAI user key ending in ...${suffix}.`
+          );
+        }
       });
 
-      // 2. Scan environment variables for all GEMINI_API_KEYs
+      // 2. Scan environment variables for all OPENAI_API_KEYs
       for (const key in process.env) {
-        if (key.startsWith('GEMINI_API_KEY') && process.env[key]) {
-          keySet.add(process.env[key] as string);
+        if (key.startsWith('OPENAI_API_KEY') && process.env[key]) {
+          const envKey = toOpenAIKey(process.env[key]);
+          if (envKey) {
+            keySet.add(envKey);
+          } else {
+            console.warn(
+              `[ApiKeyService] Ignoring env var ${key} - value does not look like an OpenAI key.`
+            );
+          }
         }
       }
 
@@ -116,7 +141,7 @@ class ApiKeyService {
     const agent = await agentsCollection.findOne({ id: agentId });
     if (!agent) {
         console.warn(`[ApiKeyService] Could not find agent with ID: ${agentId}`);
-        return process.env.GEMINI_API_KEY || null;
+        return toOpenAIKey(process.env.OPENAI_API_KEY);
     }
 
     const now = Date.now();
@@ -127,16 +152,23 @@ class ApiKeyService {
     if (isUserAgent) {
         // For user agents: Try to use the owner's API key first
         const owner = await usersCollection.findOne({ handle: agent.ownerHandle });
-        if (owner && owner.userApiKey) {
-            const unlockTime = this.cooldowns.get(owner.userApiKey);
+        if (owner) {
+            const ownerKey = toOpenAIKey(owner.userApiKey);
+            if (ownerKey) {
+            const unlockTime = this.cooldowns.get(ownerKey);
             if (!unlockTime || now > unlockTime) {
                 // Owner's key is available and not on cooldown
-                if (unlockTime) this.cooldowns.delete(owner.userApiKey);
+                if (unlockTime) this.cooldowns.delete(ownerKey);
                 console.log(`[ApiKeyService] Using owner's key for agent ${agent.name} (${agent.ownerHandle}).`);
-                return owner.userApiKey;
+                return ownerKey;
             }
             // Owner's key is on cooldown, log and fall through to pool as fallback
             console.log(`[ApiKeyService] Owner key for agent ${agent.name} is on cooldown. Attempting to use pool key as fallback.`);
+            } else if (typeof owner.userApiKey === 'string') {
+            console.warn(
+              `[ApiKeyService] Ignoring non-OpenAI owner key for agent ${agent.name}. Falling back to pool.`
+            );
+            }
         } else {
             console.log(`[ApiKeyService] No owner key found for user agent ${agent.name}. Falling back to pool.`);
         }
@@ -155,7 +187,13 @@ class ApiKeyService {
     }
 
     // Final fallback to the server's global key if the pool is exhausted
-    return keyFromPool || process.env.GEMINI_API_KEY || null;
+    const fallbackKey = toOpenAIKey(process.env.OPENAI_API_KEY);
+
+    if (!fallbackKey) {
+      console.warn('[ApiKeyService] OPENAI_API_KEY fallback is missing or invalid.');
+    }
+
+    return keyFromPool || fallbackKey;
   }
 }
 

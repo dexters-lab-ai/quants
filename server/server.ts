@@ -1,10 +1,11 @@
 // Environment variables are pre-loaded by the --import flag in the start script.
 
 // FIX: Changed express import to use a default import (`import express from 'express'`) and fully qualified types (`express.Application`) to resolve method overload errors caused by conflicts with global DOM types.
-import express from 'express';
+import express, { type Request, type Response, type RequestHandler } from 'express';
 import http from 'http';
 import { Server as SocketIOServer } from 'socket.io';
 import cors from 'cors';
+import compression from 'compression';
 import { agentsCollection, roomsCollection } from './db.js';
 import apiRoutes from './routes/api.js';
 import { PRESET_AGENTS } from '../lib/presets/agents.js';
@@ -18,6 +19,7 @@ import { apiKeyService } from './services/apiKey.service.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const fsPromises = fs.promises;
 
 // FIX: Explicitly type `app` as `express.Application` to resolve type
 // conflicts with global DOM libraries that were causing overload resolution to fail
@@ -69,14 +71,28 @@ const io = new SocketIOServer(server, { cors: corsOptions });
 
 const PORT = process.env.PORT || 3001;
 const HOST = '0.0.0.0'; // Listen on all available network interfaces
+const modelsDirectory = path.resolve(__dirname, '..', 'public', 'models');
 
 // Middlewares
 app.use(cors(corsOptions));
 app.use(express.json({ limit: '10mb' }));
 
+const compressionMiddleware: RequestHandler = compression({
+    filter: (req: Request, res: Response) => {
+        const url = req.originalUrl ?? req.url ?? '';
+        if (url.endsWith('.vrm')) {
+            return false;
+        }
+        return compression.filter(req, res);
+    }
+}) as RequestHandler;
+
+app.use(compressionMiddleware);
+
 // Create worker threads
-function resolveWorkerFile(name: string) {
+function resolveWorkerFile(name: string): string {
     const workerDir = path.join(__dirname, 'workers');
+
     const mjsPath = path.join(workerDir, `${name}.mjs`);
     if (fs.existsSync(mjsPath)) {
         return mjsPath;
@@ -95,6 +111,74 @@ const autonomyWorker = new Worker(resolveWorkerFile('autonomy.worker'));
 
 // API Routes
 app.use('/api', apiRoutes(arenaWorker, autonomyWorker));
+
+app.get('/models/:file', async (req, res) => {
+    try {
+        const requestedFile = req.params.file;
+        if (!requestedFile || requestedFile.includes('..')) {
+            return res.status(400).json({ error: 'Invalid model path' });
+        }
+
+        const filePath = path.resolve(modelsDirectory, requestedFile);
+        if (!filePath.startsWith(modelsDirectory)) {
+            return res.status(403).json({ error: 'Access to this resource is not allowed.' });
+        }
+
+        const stats = await fsPromises.stat(filePath);
+        if (!stats.isFile()) {
+            return res.status(404).json({ error: 'Model not found' });
+        }
+
+        const totalSize = stats.size;
+        const rangeHeader = req.headers.range;
+
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        res.setHeader('Accept-Ranges', 'bytes');
+        res.setHeader('Content-Type', 'application/octet-stream');
+
+        if (rangeHeader) {
+            const matches = rangeHeader.match(/bytes=(\d*)-(\d*)/);
+            if (!matches) {
+                res.status(416).setHeader('Content-Range', `bytes */${totalSize}`);
+                return res.end();
+            }
+
+            let start = matches[1] ? Number.parseInt(matches[1], 10) : 0;
+            let end = matches[2] ? Number.parseInt(matches[2], 10) : totalSize - 1;
+
+            if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= totalSize) {
+                res.status(416).setHeader('Content-Range', `bytes */${totalSize}`);
+                return res.end();
+            }
+
+            end = Math.min(end, totalSize - 1);
+            res.status(206);
+            res.setHeader('Content-Range', `bytes ${start}-${end}/${totalSize}`);
+            res.setHeader('Content-Length', String(end - start + 1));
+
+            const stream = fs.createReadStream(filePath, { start, end });
+            stream.on('error', (error) => {
+                console.error('[Server] VRM stream error:', error);
+                res.destroy(error);
+            });
+            stream.pipe(res);
+        } else {
+            res.setHeader('Content-Length', String(totalSize));
+            const stream = fs.createReadStream(filePath);
+            stream.on('error', (error) => {
+                console.error('[Server] VRM stream error:', error);
+                res.destroy(error);
+            });
+            stream.pipe(res);
+        }
+    } catch (error: any) {
+        if (error?.code === 'ENOENT') {
+            return res.status(404).json({ error: 'Model not found' });
+        }
+        console.error('[Server] Failed to stream VRM model:', error);
+        res.status(500).json({ error: 'Failed to load model' });
+    }
+});
 
 // --- PRODUCTION STATIC FILE SERVING ---
 if (process.env.NODE_ENV === 'production') {

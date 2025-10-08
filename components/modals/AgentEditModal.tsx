@@ -7,11 +7,13 @@ import {
   // FIX: Replaced outdated voice types with the new system.
   VoiceID,
   AVAILABLE_VOICES,
+  VoiceProfile,
 } from '../../lib/presets/agents';
 import { Agent } from '../../lib/types/index.js';
 import { useAgent, useUI } from '../../lib/state';
 import { GoogleGenAI } from '@google/genai';
 import AgentRenderer from '../agents/AgentRenderer';
+import { ttsService } from '../../lib/services/tts.service.js';
 
 const API_KEY = process.env.API_KEY;
 // FIX: Add a null check for the API key before initializing the client.
@@ -31,12 +33,35 @@ export default function AgentEditModal() {
   const [formData, setFormData] = useState<Partial<Agent>>({});
   const [isBrainstorming, setIsBrainstorming] = useState(false);
   const [personalityKeywords, setPersonalityKeywords] = useState('');
+  const [voices, setVoices] = useState<VoiceProfile[]>(() => [...AVAILABLE_VOICES]);
 
   useEffect(() => {
     if (agentData) {
       setFormData(agentData);
     }
   }, [agentData]);
+
+  useEffect(() => {
+    let isMounted = true;
+    (async () => {
+      try {
+        const fetched = await ttsService.getAvailableVoices();
+        if (!isMounted) return;
+        const mapped: VoiceProfile[] = fetched.map(voice => ({ id: voice.id, name: voice.label }));
+        const currentVoice = agentData?.voice;
+        const list = [...mapped];
+        if (currentVoice && !list.some(v => v.id === currentVoice)) {
+          list.push({ id: currentVoice, name: 'Current Voice' });
+        }
+        setVoices(list.length > 0 ? list : [...AVAILABLE_VOICES]);
+      } catch (error) {
+        console.error('[AgentEditModal] Failed to load ElevenLabs voices', error);
+      }
+    })();
+    return () => {
+      isMounted = false;
+    };
+  }, [agentData?.voice]);
 
   if (!agentData) return null;
 
@@ -105,7 +130,7 @@ export default function AgentEditModal() {
                     }
                   >
                     {/* FIX: Iterate over `AVAILABLE_VOICES` and use correct properties. */}
-                    {AVAILABLE_VOICES.map(voice => (
+                    {voices.map(voice => (
                       <option key={voice.id} value={voice.id}>
                         {voice.name}
                       </option>

@@ -6,7 +6,7 @@ import { useEffect, useState, useMemo } from 'react';
 import Modal from '../Modal';
 import { useAgent, useUI, useUser, createNewAgent } from '../../lib/state';
 import { Agent } from '../../lib/types/index.js';
-import { AVAILABLE_VOICES, PRESET_AGENTS } from '../../lib/presets/agents';
+import { AVAILABLE_VOICES, PRESET_AGENTS, VoiceProfile } from '../../lib/presets/agents';
 import { apiService } from '../../lib/services/api.service';
 import { VrmModel } from '../agents/VrmAvatar';
 import { format } from 'date-fns';
@@ -15,10 +15,33 @@ import styles from './Modals.module.css';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { useArenaStore } from '../../lib/state/arena.js';
+import { ttsService } from '../../lib/services/tts.service.js';
 
 const ProfileTab = ({ agent, onUpdate, onSave }: { agent: Agent, onUpdate: (updates: Partial<Agent>) => void, onSave: () => void }) => {
     const [isBrainstorming, setIsBrainstorming] = useState(false);
     const [personalityKeywords, setPersonalityKeywords] = useState('');
+    const [voices, setVoices] = useState<VoiceProfile[]>(() => [...AVAILABLE_VOICES]);
+
+    useEffect(() => {
+        let isMounted = true;
+        (async () => {
+            try {
+                const fetched = await ttsService.getAvailableVoices();
+                if (!isMounted) return;
+                const mapped: VoiceProfile[] = fetched.map(voice => ({ id: voice.id, name: voice.label }));
+                const list = [...mapped];
+                if (agent.voice && !list.some(v => v.id === agent.voice)) {
+                    list.push({ id: agent.voice, name: 'Current Voice' });
+                }
+                setVoices(list.length > 0 ? list : [...AVAILABLE_VOICES]);
+            } catch (error) {
+                console.error('[AgentDossierModal] Failed to load ElevenLabs voices', error);
+            }
+        })();
+        return () => {
+            isMounted = false;
+        };
+    }, [agent.voice]);
 
     const handleBrainstorm = async () => {
         if (!personalityKeywords.trim()) return;
@@ -89,7 +112,7 @@ const ProfileTab = ({ agent, onUpdate, onSave }: { agent: Agent, onUpdate: (upda
                 <label>
                     <span>Voice</span>
                     <select value={agent.voice} onChange={e => onUpdate({ voice: e.target.value as any })}>
-                        {AVAILABLE_VOICES.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+                        {voices.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
                     </select>
                 </label>
             </div>

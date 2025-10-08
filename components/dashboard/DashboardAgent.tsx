@@ -60,7 +60,7 @@ export default function DashboardAgent({ agent, isSpeaking }: DashboardAgentProp
               disableAutoGrounding={true}
               verticalOffset={-0.2}
               idleUrl={getIdleAnimation(agent)}
-              triggerAnimationUrl="/animations/gesture_greeting.vrma"
+              triggerAnimationUrl="/animations/gesture_ready.vrma"
               triggerKey={animationTriggerKey}
               talkAnimationUrl="/animations/gesture_shoot.vrma"
             />

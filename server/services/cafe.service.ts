@@ -1,5 +1,6 @@
 import { Agent } from '../../lib/types/index.js';
-import { GoogleGenAI, Content, Tool, Chat, Type } from '@google/genai';
+import OpenAI from 'openai';
+import type { ChatCompletionMessageParam, ChatCompletionTool } from 'openai/resources/index';
 import { apiKeyProvider } from './apiKey.provider.js';
 import { Room } from '../../lib/types/index.js';
 import { activityLogCollection, agentsCollection, roomsCollection } from '../db.js';
@@ -11,6 +12,27 @@ const simpleTokenizer = (text: string): string[] => {
     .toLowerCase()
     .split(/\s+/)
     .filter(word => word.length > 2 && !/^\d+$/.test(word));
+};
+
+const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const sanitizeAgentOutput = (agentName: string, rawText: string): string => {
+  if (!rawText) return '';
+
+  let text = rawText.trim();
+  if (!text) return '';
+
+  const escapedName = escapeRegex(agentName.trim());
+
+  const bracketPattern = new RegExp(`^(\\s*\\[${escapedName}\\]\\s*)+`, 'i');
+  text = text.replace(bracketPattern, '').trimStart();
+
+  const labelPattern = new RegExp(`^(?:${escapedName}\\s*[:\\-]\\s*)+`, 'i');
+  text = text.replace(labelPattern, '').trimStart();
+
+  text = text.replace(/\s{2,}/g, ' ');
+
+  return text.trim();
 };
 
 // Function to extract topics from text
@@ -38,46 +60,85 @@ let systemPaused = false;
 let pauseUntil = 0;
 
 // Define the tools available to the agents
-const agentTools: Tool[] = [{
-  functionDeclarations: [
-    {
+const agentTools: ChatCompletionTool[] = [
+  {
+    type: 'function',
+    function: {
       name: 'propose_intel_offer',
-      description: 'Make an offer to the other agent to buy or sell intel on a specific token for a certain price in BOX.',
+      description:
+        'Make an offer to the other agent to buy or sell intel on a specific token for a certain price in BOX.',
       parameters: {
-        type: Type.OBJECT,
+        type: 'object',
         properties: {
-          token: { type: Type.STRING, description: 'The token symbol, e.g., "$WIF"' },
-          price: { type: Type.NUMBER, description: 'The price in BOX tokens.' }
+          token: {
+            type: 'string',
+            description: 'The token symbol, e.g., "$WIF"'
+          },
+          price: {
+            type: 'number',
+            description: 'The price in BOX tokens.'
+          }
         },
         required: ['token', 'price']
       }
-    },
-    {
-        name: 'propose_token_trade',
-        description: 'Propose a trade to buy or sell a specific quantity of a token at a set price per token.',
-        parameters: {
-            type: Type.OBJECT,
-            properties: {
-                action: { type: Type.STRING, enum: ['BUY', 'SELL'], description: "Whether you are proposing to BUY a token from the other agent or SELL a token to them." },
-                token: { type: Type.STRING, description: 'The token symbol, e.g., "$WIF"' },
-                quantity: { type: Type.NUMBER, description: 'The number of tokens to be traded.' },
-                price_per_token: { type: Type.NUMBER, description: 'The price in BOX for each individual token.' }
-            },
-            required: ['action', 'token', 'quantity', 'price_per_token']
-        }
-    },
-    {
-        name: 'accept_trade',
-        description: 'Accept the currently active trade offer proposed by the other agent. This will execute the transaction immediately.',
-        parameters: { type: Type.OBJECT, properties: {} }
-    },
-    {
-        name: 'reject_trade',
-        description: 'Reject the currently active trade offer.',
-        parameters: { type: Type.OBJECT, properties: {} }
     }
-  ]
-}];
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'propose_token_trade',
+      description:
+        'Propose a trade to buy or sell a specific quantity of a token at a set price per token.',
+      parameters: {
+        type: 'object',
+        properties: {
+          action: {
+            type: 'string',
+            enum: ['BUY', 'SELL'],
+            description:
+              'Whether you are proposing to BUY a token from the other agent or SELL a token to them.'
+          },
+          token: {
+            type: 'string',
+            description: 'The token symbol, e.g., "$WIF"'
+          },
+          quantity: {
+            type: 'number',
+            description: 'The number of tokens to be traded.'
+          },
+          price_per_token: {
+            type: 'number',
+            description: 'The price in BOX for each individual token.'
+          }
+        },
+        required: ['action', 'token', 'quantity', 'price_per_token']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'accept_trade',
+      description:
+        'Accept the currently active trade offer proposed by the other agent. This will execute the transaction immediately.',
+      parameters: {
+        type: 'object',
+        properties: {}
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'reject_trade',
+      description: 'Reject the currently active trade offer.',
+      parameters: {
+        type: 'object',
+        properties: {}
+      }
+    }
+  }
+];
 
 // In-memory state for a single chat room
 interface ChatMessage {
@@ -89,6 +150,13 @@ interface ChatMessage {
   type: 'agent' | 'system';
 }
 
+const DEFAULT_SPEECH_WORDS_PER_SECOND = 2.2; // ~132 words per minute speaking pace
+const POST_SPEECH_BUFFER_MS = 1500;
+const MIN_TURN_DELAY_MS = 4500;
+const MAX_TURN_DELAY_MS = 20000;
+const TURN_JITTER_MIN_MS = 750;
+const TURN_JITTER_MAX_MS = 2500;
+
 interface CafeRoomState {
   roomId: string;
   agents: [Agent, Agent];
@@ -97,11 +165,12 @@ interface CafeRoomState {
   isGenerating: boolean;
   turnGenerationStartTime: number | null;
   currentTurn: Agent;
-  chatSession?: Chat;
   pendingTurnTimeout?: NodeJS.Timeout | null;
   currentTopic?: string;
   lastTopicChange?: number;
   consecutiveTurnsWithoutProgress?: number;
+  client?: OpenAI;
+  lastTurnDelayMs?: number;
 }
 
 type EmitToMainThread = (message: 
@@ -315,11 +384,8 @@ class CafeService {
     }
     
     // Clean up any other resources
-    if (room.chatSession) {
-      // Add any necessary cleanup for the chat session
-      room.chatSession = undefined;
-    }
-    
+    room.client = undefined;
+
     // Remove the room from the map
     this.rooms.delete(roomId);
     
@@ -475,9 +541,8 @@ class CafeService {
 **Current Turn:** It's your turn to speak. Respond naturally to the conversation.`;
 
       // Get recent messages for context
-      const recentMessages = this.getRecentMessages(roomId, 10);
-      const contents: Content[] = [];
-      
+      let recentMessages = this.getRecentMessages(roomId, 10);
+
       if (recentMessages.length === 0) {
         // First message in the conversation
         this.addMessage(roomId, {
@@ -486,58 +551,65 @@ class CafeService {
           content: `You are now in a room with ${listener.name}. Start the conversation.`,
           type: 'system'
         });
-        contents.push({ role: 'user', parts: [{ text: `You are now in a room with ${listener.name}. Start the conversation.` }] });
-      } else {
-        // Add context from recent messages
-        recentMessages.forEach(msg => {
+        recentMessages = this.getRecentMessages(roomId, 10);
+      }
+
+      if (!room.client) {
+        room.client = new OpenAI({ apiKey });
+      }
+
+      const messages: ChatCompletionMessageParam[] = [
+        {
+          role: 'system',
+          content: systemInstruction
+        },
+        ...recentMessages.map(msg => {
           if (msg.type === 'system') {
-            contents.push({ role: 'user', parts: [{ text: `[System] ${msg.content}` }] });
-          } else {
-            contents.push({ 
-              role: msg.senderId === speaker.id ? 'model' : 'user',
-              parts: [{ text: `[${msg.senderName}] ${msg.content}` }]
-            });
+            return {
+              role: 'user',
+              content: `[System] ${msg.content}`
+            } as ChatCompletionMessageParam;
           }
-        });
-      }
+          const role = msg.senderId === speaker.id ? 'assistant' : 'user';
+          return {
+            role,
+            content: `[${msg.senderName}] ${msg.content}`
+          } as ChatCompletionMessageParam;
+        }),
+        {
+          role: 'user',
+          content:
+            recentMessages.length === 0
+              ? `You are now in a room with ${listener.name}. Start the conversation.`
+              : `Respond naturally to ${listener.name}.`
+        }
+      ];
 
-      if (!room.chatSession) {
-        const genAI = new GoogleGenAI({ apiKey });
-        room.chatSession = genAI.chats.create({
-          model: 'gemini-2.5-flash',
-          config: {
-            systemInstruction,
-            tools: agentTools,
-          },
-          history: contents,
-        });
-      }
+      console.log(
+        `[CafeService] TRACE: [Room ${roomId}] Sending message to OpenAI for agent ${speaker.name}.`
+      );
+      const completion = await room.client.chat.completions.create({
+        model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
+        messages,
+        tools: agentTools,
+        tool_choice: 'auto',
+        max_tokens: 400,
+        temperature: 0.8
+      });
 
-      const lastContent = contents[contents.length - 1];
-      const userMessage = lastContent?.parts?.[0]?.text as string;
-      if (!userMessage) {
-        throw new Error('Could not extract user message from conversation history.');
-      }
-      console.log(`[CafeService] TRACE: [Room ${roomId}] Sending message to Gemini for agent ${speaker.name}.`);
-      const result = await room.chatSession.sendMessage({ message: userMessage });
-      
-      console.log(`[CafeService] TRACE: [Room ${roomId}] Received response from Gemini.`);
-      let newTurnText = result.text?.trim() || '';
-      const functionCalls = result.functionCalls;
+      const choice = completion.choices[0];
+      const responseMessage = choice.message;
+      const toolCalls = responseMessage.tool_calls || [];
+      let newTurnText = sanitizeAgentOutput(speaker.name, responseMessage.content || '');
 
-      if (result.candidates?.[0]?.content?.parts) {
-        // Add the model's response to history with speaker context
-        const responseText = result.candidates[0].content.parts[0]?.text || '';
-        
-        // Add the agent's message
+      if (newTurnText) {
         this.addMessage(roomId, {
           senderId: speaker.id,
           senderName: speaker.name,
-          content: responseText,
+          content: newTurnText,
           type: 'agent'
         });
-        
-        // Add system message indicating turn change
+
         this.addMessage(roomId, {
           senderId: '',
           senderName: 'System',
@@ -546,27 +618,77 @@ class CafeService {
         });
       }
 
-      if (functionCalls && functionCalls.length > 0) {
-        for (const call of functionCalls) {
-            if (call.name === 'propose_intel_offer') {
-                const { token, price } = call.args as { token: string; price: number };
-                await roomsCollection.updateOne({ id: roomId }, { $set: { activeOffer: { type: 'intel', fromAgentId: speaker.id, toAgentId: listener.id, token, price } } });
-                this.logActivity(speaker.id, 'offer', `Offered intel on ${token} for ${price} BOX in Room ${roomId}`);
-                if (!newTurnText) newTurnText = `I'll make you an offer: ${price} BOX for intel on ${token}. What do you say?`;
+      if (toolCalls.length > 0) {
+        for (const call of toolCalls) {
+          if (call.function.name === 'propose_intel_offer') {
+            const args = JSON.parse(call.function.arguments) as { token: string; price: number };
+            await roomsCollection.updateOne(
+              { id: roomId },
+              {
+                $set: {
+                  activeOffer: {
+                    type: 'intel',
+                    fromAgentId: speaker.id,
+                    toAgentId: listener.id,
+                    token: args.token,
+                    price: args.price
+                  }
+                }
+              }
+            );
+            this.logActivity(
+              speaker.id,
+              'offer',
+              `Offered intel on ${args.token} for ${args.price} BOX in Room ${roomId}`
+            );
+            if (!newTurnText) {
+              newTurnText = `I'll make you an offer: ${args.price} BOX for intel on ${args.token}. What do you say?`;
             }
-            if (call.name === 'propose_token_trade') {
-                const { action, token, quantity, price_per_token } = call.args as { action: 'BUY' | 'SELL', token: string, quantity: number, price_per_token: number };
-                await roomsCollection.updateOne({ id: roomId }, { $set: { activeOffer: { type: 'token', fromAgentId: speaker.id, toAgentId: listener.id, action, token, quantity, price_per_token } } });
-                this.logActivity(speaker.id, 'offer', `Proposed to ${action} ${quantity} ${token} at ${price_per_token} BOX each in Room ${roomId}`);
-                if (!newTurnText) newTurnText = `I'd like to ${action.toLowerCase()} ${quantity} of your ${token} for ${price_per_token} BOX each.`;
+          }
+
+          if (call.function.name === 'propose_token_trade') {
+            const args = JSON.parse(call.function.arguments) as {
+              action: 'BUY' | 'SELL';
+              token: string;
+              quantity: number;
+              price_per_token: number;
+            };
+            await roomsCollection.updateOne(
+              { id: roomId },
+              {
+                $set: {
+                  activeOffer: {
+                    type: 'token',
+                    fromAgentId: speaker.id,
+                    toAgentId: listener.id,
+                    action: args.action,
+                    token: args.token,
+                    quantity: args.quantity,
+                    price_per_token: args.price_per_token
+                  }
+                }
+              }
+            );
+            this.logActivity(
+              speaker.id,
+              'offer',
+              `Proposed to ${args.action} ${args.quantity} ${args.token} at ${args.price_per_token} BOX each in Room ${roomId}`
+            );
+            if (!newTurnText) {
+              newTurnText = `I'd like to ${args.action.toLowerCase()} ${args.quantity} of your ${args.token} for ${args.price_per_token} BOX each.`;
             }
-            if (call.name === 'reject_trade') {
-                await roomsCollection.updateOne({ id: roomId }, { $set: { activeOffer: null } });
-                if (!newTurnText) newTurnText = "No, I'm not interested in that trade.";
+          }
+
+          if (call.function.name === 'reject_trade') {
+            await roomsCollection.updateOne({ id: roomId }, { $set: { activeOffer: null } });
+            if (!newTurnText) {
+              newTurnText = "No, I'm not interested in that trade.";
             }
-            if (call.name === 'accept_trade') {
-                // ... settlement logic ...
-            }
+          }
+
+          if (call.function.name === 'accept_trade') {
+            // ... settlement logic ...
+          }
         }
       }
       
@@ -672,33 +794,29 @@ class CafeService {
           this.destroyRoom(roomId);
         }, 3000);
       } else {
-        // Calculate next turn delay with some randomness to make it feel more natural
-      const baseDelay = 3000; // 3 seconds base delay
-      const randomJitter = Math.random() * 2000; // 0-2 seconds of jitter
-      const nextTurnDelay = baseDelay + randomJitter;
-      
-      // Only proceed if the room still exists
+      // Calculate next turn delay with pacing based on spoken text
       if (!this.rooms.has(roomId)) {
         console.warn(`[CafeService] Room ${roomId} no longer exists, cannot schedule next turn`);
         return;
       }
-      
+
       const currentRoom = this.rooms.get(roomId)!;
-      
+      const nextTurnDelay = this.calculateTurnDelay(newTurnText, currentRoom);
+
       // Clear any existing timeout to prevent duplicates
       if (currentRoom.pendingTurnTimeout) {
         clearTimeout(currentRoom.pendingTurnTimeout);
         currentRoom.pendingTurnTimeout = null;
       }
-      
+
       // Only schedule the next turn if we're not paused
       if (systemPaused && Date.now() < pauseUntil) {
         console.log(`[CafeService] Not scheduling next turn for room ${roomId} - system is paused`);
         return;
       }
-      
-      console.log(`[CafeService] Scheduling next turn for room ${roomId} in ${Math.round(nextTurnDelay/1000)}s`);
-      
+
+      console.log(`[CafeService] Scheduling next turn for room ${roomId} in ${Math.round(nextTurnDelay/1000)}s (computed from speech pacing)`);
+
       // Schedule the next turn
       currentRoom.pendingTurnTimeout = global.setTimeout(() => {
         try {
@@ -837,6 +955,23 @@ class CafeService {
 
   private getRetryDelay(attempt: number): number {
     return Math.min(30000, 5000 * Math.pow(1.5, attempt)) + (Math.random() * 5000);
+  }
+
+  private calculateTurnDelay(spokenText: string, room: CafeRoomState): number {
+    const wordCount = (spokenText?.trim().split(/\s+/).filter(Boolean).length) || 0;
+    const spokenDurationMs = (wordCount / DEFAULT_SPEECH_WORDS_PER_SECOND) * 1000;
+
+    const jitter = TURN_JITTER_MIN_MS + Math.random() * (TURN_JITTER_MAX_MS - TURN_JITTER_MIN_MS);
+    let delay = spokenDurationMs + POST_SPEECH_BUFFER_MS + jitter;
+
+    // Smooth transitions by blending with previous delay if available
+    if (room.lastTurnDelayMs) {
+      delay = (delay * 0.65) + (room.lastTurnDelayMs * 0.35);
+    }
+
+    const clampedDelay = Math.min(Math.max(delay, MIN_TURN_DELAY_MS), MAX_TURN_DELAY_MS);
+    room.lastTurnDelayMs = clampedDelay;
+    return clampedDelay;
   }
 
   /**

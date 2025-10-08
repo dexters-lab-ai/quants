@@ -8,6 +8,7 @@ import React, { useMemo, useState, useEffect } from 'react';
 import RoomCard from './RoomCard';
 import ArenaStatsDisplay from './ArenaStatsDisplay';
 import RoomStrip from './RoomStrip';
+import CafeMusicController from './CafeMusicController';
 import styles from './Arena.module.css';
 import './Pulse.css';
 
@@ -155,6 +156,7 @@ export default function ArenaView() {
 
       <div className={`${styles.arenaUiOverlay} ${styles.top}`}>
           <ArenaStatsDisplay />
+          <CafeMusicController roomId={focusedRoomId} />
           <div className={styles.cafeActions}>
             <button className="button" onClick={handleGoToMyAgent} disabled={!isUserAgentInCafe}>
                 <span className="icon">my_location</span> Go to My Agent

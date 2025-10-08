@@ -12,10 +12,12 @@ import {
 } from '../db.js';
 import { Agent, Interaction, User } from '../../lib/types/index.js';
 import { createSystemInstructions } from '../../lib/prompts.js';
-import { GoogleGenAI } from '@google/genai';
+import OpenAI from 'openai';
 import { alphaService } from '../services/alpha.service.js';
 import { Worker } from 'worker_threads';
 import { apiKeyService } from '../services/apiKey.service.js';
+import { elevenLabsService } from '../services/elevenlabs.service.js';
+import { cafeMusicService } from '../services/cafeMusic.service.js';
 
 const router = Router();
 
@@ -34,23 +36,27 @@ async function getAgentActivitySummary(agentId: string, apiKey: string) {
     };
 
     const prompt = `You are the AI agent named ${agent.name}. Your personality is: "${agent.personality}".
-    Write a short, first-person "End of Day" report summarizing your activity. Be concise and in-character.
-    Use markdown for simple formatting (e.g., ### Heading, - list item).
+Write a short, first-person "End of Day" report summarizing your activity. Be concise and in-character.
+Use markdown for simple formatting (e.g., ### Heading, - list item).
 
-    Your activity stats from the last 24 hours:
-    - Trades completed: ${stats.trades}
-    - New intel discovered: ${stats.intelDiscovered}
-    - Conversations held in: ${stats.conversations} different rooms
-    
-    Based on the raw logs, create a narrative summary. Mention key trades or intel if they stand out.
-    Raw logs: ${JSON.stringify(logs.slice(0, 10))}
+Your activity stats from the last 24 hours:
+- Trades completed: ${stats.trades}
+- New intel discovered: ${stats.intelDiscovered}
+- Conversations held in: ${stats.conversations} different rooms
 
-    Write the summary now.`;
+Based on the raw logs, create a narrative summary. Mention key trades or intel if they stand out.
+Raw logs: ${JSON.stringify(logs.slice(0, 10))}
 
-    const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({ model: 'gemini-2.5-flash', contents: prompt });
-    
-    return { summary: response.text, logs, stats };
+Write the summary now.`;
+
+    const client = new OpenAI({ apiKey });
+    const completion = await client.responses.create({
+        model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
+        input: prompt,
+    });
+
+    const summary = completion.output_text?.trim() ?? '';
+    return { summary, logs, stats };
 }
 
 
@@ -67,6 +73,111 @@ export default (arenaWorker: Worker, autonomyWorker: Worker) => {
             available: !existingUser,
             isNewUser: !existingUser
         });
+    });
+
+    router.get('/tts-voices', (req, res) => {
+        if (!elevenLabsService.isConfigured()) {
+            return res.status(503).json({ error: 'TTS service not configured on the server.' });
+        }
+
+        res.json(elevenLabsService.getAvailableVoices());
+    });
+
+    router.post('/tts', async (req, res) => {
+        if (!elevenLabsService.isConfigured()) {
+            return res.status(503).json({ error: 'TTS service not configured on the server.' });
+        }
+
+        const { text, voiceId, modelId } = req.body || {};
+
+        if (!text || typeof text !== 'string' || text.trim().length === 0) {
+            return res.status(400).json({ error: 'Text is required.' });
+        }
+
+        try {
+            const stream = await elevenLabsService.synthesizeSpeech({ text, voiceId, modelId });
+            const reader = stream.getReader();
+
+            res.setHeader('Content-Type', 'audio/mpeg');
+
+            const pump = async (): Promise<void> => {
+                const { done, value } = await reader.read();
+                if (done) {
+                    res.end();
+                    return;
+                }
+                if (value) {
+                    res.write(Buffer.from(value));
+                }
+                await pump();
+            };
+
+            await pump();
+        } catch (error: any) {
+            console.error('[API][TTS] ElevenLabs synthesis failed:', error);
+            res.status(500).json({ error: 'Failed to synthesize speech', details: error?.message });
+        }
+    });
+
+    router.get('/music/cafe/:roomId', async (req, res) => {
+        if (!elevenLabsService.isConfigured()) {
+            return res.status(503).json({ error: 'Music service not configured on the server.' });
+        }
+
+        const { roomId } = req.params;
+        if (!roomId) {
+            return res.status(400).json({ error: 'Room ID is required.' });
+        }
+
+        const forceRefresh = req.query.refresh === '1';
+
+        try {
+            const track = await cafeMusicService.getTrack(roomId, { forceRefresh });
+            res.setHeader('Content-Type', 'audio/mpeg');
+            res.setHeader('Content-Length', track.buffer.length);
+            res.setHeader('Cache-Control', 'private, max-age=120');
+            res.setHeader('X-Music-Prompt', track.prompt);
+            res.send(track.buffer);
+        } catch (error: any) {
+            console.error('[API][CafeMusic] Failed to load cafe track:', error);
+            res.status(500).json({ error: 'Failed to generate cafe music track', details: error?.message });
+        }
+    });
+
+    router.post('/music/compose', async (req, res) => {
+        if (!elevenLabsService.isConfigured()) {
+            return res.status(503).json({ error: 'Music service not configured on the server.' });
+        }
+
+        const { prompt, musicLengthMs } = req.body || {};
+
+        if (!prompt || typeof prompt !== 'string' || prompt.trim().length === 0) {
+            return res.status(400).json({ error: 'A music prompt is required.' });
+        }
+
+        try {
+            const stream = await elevenLabsService.composeMusic({ prompt, musicLengthMs });
+            const reader = stream.getReader();
+
+            res.setHeader('Content-Type', 'audio/mpeg');
+
+            const pump = async (): Promise<void> => {
+                const { done, value } = await reader.read();
+                if (done) {
+                    res.end();
+                    return;
+                }
+                if (value) {
+                    res.write(Buffer.from(value));
+                }
+                await pump();
+            };
+
+            await pump();
+        } catch (error: any) {
+            console.error('[API][Music] ElevenLabs compose failed:', error);
+            res.status(500).json({ error: 'Failed to generate music', details: error?.message });
+        }
     });
 
     // POST /api/user/register
@@ -350,21 +461,24 @@ export default (arenaWorker: Worker, autonomyWorker: Worker) => {
             const { summary } = await getAgentActivitySummary(agentId, apiKey);
             const activityContext = `Here is your "End of Day" report. Use this information to answer any questions the user has about your recent activity:\n${summary}`;
 
-            const ai = new GoogleGenAI({ apiKey });
-            
-            const history: any[] = []; 
             const systemInstruction = createSystemInstructions(agent, user, false) + `\n\n---INTERNAL MEMORY---\n${activityContext}`;
 
-            const response = await ai.models.generateContent({
-                model: 'gemini-2.5-flash',
-                contents: [...history, { role: 'user', parts: [{ text: message }] }],
-                config: { systemInstruction }
+            const client = new OpenAI({ apiKey });
+            const chatResponse = await client.chat.completions.create({
+                model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
+                messages: [
+                    { role: 'system', content: systemInstruction },
+                    { role: 'user', content: message }
+                ],
+                temperature: 0.8,
             });
-            
+
+            const assistantMessage = chatResponse.choices[0]?.message?.content ?? "I'm not sure what to say.";
+
             const agentMessage: Interaction = {
                 agentId: agent.id,
                 agentName: agent.name,
-                text: response.text ?? "I'm not sure what to say.",
+                text: assistantMessage,
                 timestamp: Date.now(),
             };
 

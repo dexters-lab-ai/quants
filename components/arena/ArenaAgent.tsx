@@ -74,7 +74,7 @@ export default function ArenaAgent({ agent, index, isSpeaking }: ArenaAgentProps
                 modelUrl={agent.modelUrl || ''} 
                 isSpeaking={isSpeaking} 
                 idleUrl={idleAnimation}
-                triggerAnimationUrl="/animations/gesture_greeting.vrma"
+                triggerAnimationUrl="/animations/gesture_talk.vrma"
                 triggerKey={animationTriggerKey}
                 disableAutoGrounding={true} /* Disable auto-grounding to prevent position shifting */
             />

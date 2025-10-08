@@ -24,6 +24,21 @@ export default defineConfig(({ mode }) => {
             'process.env': JSON.stringify(clientEnv),
             '__APP_ENV__': JSON.stringify(mode)
         },
+        server: {
+            proxy: {
+                '/api': {
+                    target: 'http://localhost:3001',
+                    changeOrigin: true,
+                    secure: false,
+                },
+                '/socket.io': {
+                    target: 'http://localhost:3001',
+                    ws: true,
+                    changeOrigin: true,
+                    secure: false,
+                }
+            }
+        },
         build: {
             outDir: 'dist/client',
             emptyOutDir: true,
