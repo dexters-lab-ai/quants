@@ -32,6 +32,7 @@ export type ArenaState = {
   lastSyncTimestamp: number; // When the last worldState sync happened
   hydrate: (data: ServerHydrationData) => void;
   // Actions initiated by client UI
+  recordTrade: (tradeRecord: TradeRecord) => void;
   moveAgentToRoom: (agentId: string, roomId: string) => void;
   removeAgentFromRoom: (agentId: string) => void;
   // Actions initiated by socket events
@@ -387,10 +388,16 @@ export const useArenaStore = create(
             ),
           })),
 
+        recordTrade: tradeRecord => {
+          set(state => ({
+            tradeHistory: [...state.tradeHistory, tradeRecord].slice(-100)
+          }));
+        },
+
         setLastTradeDetails: (tradeRecord) => {
             set(state => ({
                 lastTradeDetails: tradeRecord,
-                tradeHistory: [...state.tradeHistory, tradeRecord]
+                tradeHistory: [...state.tradeHistory, tradeRecord].slice(-100)
             }));
             console.log('[ArenaState] Added trade to history:', tradeRecord);
         },

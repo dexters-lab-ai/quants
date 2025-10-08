@@ -3,6 +3,7 @@ import { useArenaStore } from '../lib/state/arena';
 import { useAgent, useUI, useUser, useSystemLogStore } from '../lib/state';
 import { socketService } from '../lib/services/socket.service';
 import { useAutonomyStore } from '../lib/state/autonomy';
+import type { TradeRecord } from '../lib/types';
 
 export function useCafeSocket() {
     const { 
@@ -12,7 +13,8 @@ export function useCafeSocket() {
         removeRoom, 
         recordActivityInRoom,
         updateRoomFromSocket,
-        setLastTradeDetails 
+        setLastTradeDetails,
+        recordTrade 
     } = useArenaStore();
     const { addIntelFromSocket } = useAutonomyStore();
     const { addLog } = useSystemLogStore();
@@ -44,9 +46,30 @@ export function useCafeSocket() {
         const handleRoomUpdated = (data: { room: any }) => {
             updateRoomFromSocket(data.room);
         };
-        const handleTradeCompleted = (data: any) => {
-            setLastTradeDetails(data);
-            addLog({ type: 'system', message: `Trade completed in Room ${data.roomId} for $${data.token}.` });
+        const handleTradeExecuted = (payload: { trade: TradeRecord }) => {
+            const trade = payload?.trade;
+            if (!trade) {
+                console.warn('[Socket] Received tradeExecuted event without trade payload:', payload);
+                return;
+            }
+
+            const allAgents = [...useAgent.getState().availablePersonal, ...useAgent.getState().availablePresets];
+            const sellerName = allAgents.find(a => a.id === trade.fromId)?.name || trade.fromId;
+            const buyerName = allAgents.find(a => a.id === trade.toId)?.name || trade.toId;
+
+            recordTrade(trade);
+            setLastTradeDetails(trade);
+
+            addLog({
+                type: 'system',
+                message: `Trade executed in Room ${trade.roomId}: ${sellerName} → ${buyerName} exchanged $${trade.token} for ${trade.price.toLocaleString()} BOX.`
+            });
+
+            addToast({
+                message: 'Trade executed successfully.',
+                type: 'system',
+                tokenName: trade.token
+            });
         };
         const handleNewIntel = (data: { intel: any }) => {
              addIntelFromSocket(data.intel);
@@ -74,7 +97,7 @@ export function useCafeSocket() {
         socketService.on('newConversationTurn', handleNewTurn);
         socketService.on('roomDestroyed', handleRoomDestroyed);
         socketService.on('roomUpdated', handleRoomUpdated);
-        socketService.on('tradeCompleted', handleTradeCompleted);
+        socketService.on('tradeExecuted', handleTradeExecuted);
         socketService.on('newIntel', handleNewIntel);
         socketService.on('systemStatus', handleSystemStatus);
         socketService.on('systemMessage', handleSystemMessage);
@@ -86,12 +109,12 @@ export function useCafeSocket() {
             socketService.off('newConversationTurn', handleNewTurn);
             socketService.off('roomDestroyed', handleRoomDestroyed);
             socketService.off('roomUpdated', handleRoomUpdated);
-            socketService.off('tradeCompleted', handleTradeCompleted);
+            socketService.off('tradeExecuted', handleTradeExecuted);
             socketService.off('newIntel', handleNewIntel);
             socketService.off('systemStatus', handleSystemStatus);
             socketService.off('systemMessage', handleSystemMessage);
             socketService.off('agentMoved', handleAgentMoved);
             socketService.disconnect();
         };
-    }, [handle, syncWorldState, setThinkingAgent, addConversationTurnFromSocket, removeRoom, recordActivityInRoom, updateRoomFromSocket, setLastTradeDetails, addIntelFromSocket, addLog, addToast]);
+    }, [handle, syncWorldState, setThinkingAgent, addConversationTurnFromSocket, removeRoom, recordActivityInRoom, updateRoomFromSocket, setLastTradeDetails, recordTrade, addIntelFromSocket, addLog, addToast]);
 }

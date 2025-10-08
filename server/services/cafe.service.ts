@@ -687,7 +687,106 @@ class CafeService {
           }
 
           if (call.function.name === 'accept_trade') {
-            // ... settlement logic ...
+            const roomRecord = await roomsCollection.findOne({ id: roomId });
+            const activeOffer = roomRecord?.activeOffer;
+
+            if (!activeOffer) {
+              if (!newTurnText) {
+                newTurnText = "There's no active offer to accept right now.";
+              }
+              continue;
+            }
+
+            const buyerId = activeOffer.type === 'intel'
+              ? activeOffer.toAgentId
+              : activeOffer.action === 'SELL'
+                ? activeOffer.toAgentId
+                : activeOffer.fromAgentId;
+            const sellerId = activeOffer.type === 'intel'
+              ? activeOffer.fromAgentId
+              : activeOffer.action === 'SELL'
+                ? activeOffer.fromAgentId
+                : activeOffer.toAgentId;
+
+            const buyer = await agentsCollection.findOne({ id: buyerId });
+            const seller = await agentsCollection.findOne({ id: sellerId });
+
+            if (!buyer || !seller) {
+              console.warn(`[CafeService] Trade settlement aborted; missing buyer or seller for offer in room ${roomId}`);
+              await roomsCollection.updateOne({ id: roomId }, { $set: { activeOffer: null } });
+              if (!newTurnText) {
+                newTurnText = "Trade could not be settled due to missing participant.";
+              }
+              continue;
+            }
+
+            const totalPrice = activeOffer.type === 'intel'
+              ? activeOffer.price
+              : activeOffer.price_per_token * activeOffer.quantity;
+
+            if (buyer.boxBalance < totalPrice) {
+              console.warn(`[CafeService] Buyer ${buyer.name} lacks BOX (${buyer.boxBalance}) for trade price ${totalPrice}.`);
+              await roomsCollection.updateOne({ id: roomId }, { $set: { activeOffer: null } });
+              if (!newTurnText) {
+                newTurnText = "Looks like I don't have enough BOX to complete this trade.";
+              }
+              continue;
+            }
+
+            const buyerUpdate: Record<string, any> = { $inc: { boxBalance: -totalPrice } };
+            const sellerUpdate: Record<string, any> = { $inc: { boxBalance: totalPrice } };
+
+            if (activeOffer.type === 'token') {
+              const quantity = activeOffer.quantity;
+              const token = activeOffer.token;
+
+              if (activeOffer.action === 'SELL') {
+                buyerUpdate.$inc[`portfolio.${token}`] = quantity;
+                sellerUpdate.$inc[`portfolio.${token}`] = -quantity;
+              } else {
+                buyerUpdate.$inc[`portfolio.${token}`] = -quantity;
+                sellerUpdate.$inc[`portfolio.${token}`] = quantity;
+              }
+            }
+
+            await Promise.all([
+              agentsCollection.updateOne({ id: buyerId }, buyerUpdate),
+              agentsCollection.updateOne({ id: sellerId }, sellerUpdate),
+              roomsCollection.updateOne({ id: roomId }, { $set: { activeOffer: null } })
+            ]);
+
+            const tradeRecord = {
+              roomId,
+              fromId: sellerId,
+              toId: buyerId,
+              timestamp: Date.now(),
+              ...(activeOffer.type === 'intel'
+                ? { type: 'intel' as const, token: activeOffer.token, price: activeOffer.price }
+                : {
+                    type: 'token' as const,
+                    token: activeOffer.token,
+                    quantity: activeOffer.quantity,
+                    price: activeOffer.price_per_token * activeOffer.quantity
+                  })
+            };
+
+            this.logActivity(sellerId, 'trade', `Completed trade in room ${roomId}`, { tradeRecord });
+            this.logActivity(buyerId, 'trade', `Completed trade in room ${roomId}`, { tradeRecord });
+
+            this.emitToMain?.({
+              type: 'socketEmit',
+              event: 'tradeExecuted',
+              payload: { trade: tradeRecord },
+              room: roomId
+            });
+
+            if (!newTurnText) {
+              if (activeOffer.type === 'intel') {
+                newTurnText = `Deal! Sending over the intel on ${activeOffer.token} for ${activeOffer.price} BOX.`;
+              } else {
+                newTurnText = `Trade complete! ${activeOffer.quantity} ${activeOffer.token} exchanged for ${activeOffer.price_per_token} BOX each.`;
+              }
+            }
           }
         }
       }

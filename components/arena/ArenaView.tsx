@@ -131,6 +131,25 @@ export default function ArenaView() {
 
   return (
     <div className={styles.arenaFocusView}>
+      <div className={`${styles.arenaUiOverlay} ${styles.top}`}>
+        <ArenaStatsDisplay />
+        <CafeMusicController roomId={focusedRoomId} />
+        <div className={styles.cafeActions}>
+          <button className="button" onClick={handleGoToMyAgent} disabled={!isUserAgentInCafe}>
+              <span className="icon">my_location</span> Go to My Agent
+          </button>
+           <button className="button" onClick={handleFindRoom}>
+              <span className="icon">casino</span> Find a Room
+          </button>
+           <button className="button" onClick={openServerHealthModal}>
+              <span className="icon">monitoring</span> Server Health
+          </button>
+           <button className="button" onClick={openHelpModal}>
+              <span className="icon">help</span> Help
+          </button>
+        </div>
+      </div>
+
       <div className={styles.arenaMainContent}>
         {focusedRoom ? (
           <RoomCard
@@ -148,30 +167,11 @@ export default function ArenaView() {
 
       {focusedRoom && (
           <RoomCardActions
-                            onListenIn={() => openListenInModal(focusedRoom.id)}
-              onShowDetails={() => setShowRoomDetailModal(focusedRoom.id)}
-              isConversationActive={isFocusedRoomActive}
+            onListenIn={() => openListenInModal(focusedRoom.id)}
+            onShowDetails={() => setShowRoomDetailModal(focusedRoom.id)}
+            isConversationActive={isFocusedRoomActive}
           />
       )}
-
-      <div className={`${styles.arenaUiOverlay} ${styles.top}`}>
-          <ArenaStatsDisplay />
-          <CafeMusicController roomId={focusedRoomId} />
-          <div className={styles.cafeActions}>
-            <button className="button" onClick={handleGoToMyAgent} disabled={!isUserAgentInCafe}>
-                <span className="icon">my_location</span> Go to My Agent
-            </button>
-             <button className="button" onClick={handleFindRoom}>
-                <span className="icon">casino</span> Find a Room
-            </button>
-             <button className="button" onClick={openServerHealthModal}>
-                <span className="icon">monitoring</span> Server Health
-            </button>
-             <button className="button" onClick={openHelpModal}>
-                <span className="icon">help</span> Help
-            </button>
-          </div>
-      </div>
 
       <div className={`${styles.arenaUiOverlay} ${styles.bottom}`}>
          <WanderingAgentsPanel />

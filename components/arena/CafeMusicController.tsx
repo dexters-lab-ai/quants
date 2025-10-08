@@ -160,11 +160,15 @@ export default function CafeMusicController({ roomId }: CafeMusicControllerProps
       <div className={styles.cafeMusicActions}>
         <button className="button" onClick={handleToggleMute} disabled={!roomId}>
           <span className="icon">{isMuted ? 'volume_off' : 'volume_up'}</span>
-          {isMuted ? 'Unmute' : 'Mute'}
+          <span className={styles.cafeMusicActionLabel}>{isMuted ? 'Unmute' : 'Mute'}</span>
         </button>
-        <button className="button secondary" onClick={handleRefresh} disabled={!roomId || status === 'loading'}>
+        <button
+          className={`button secondary ${styles.cafeMusicRefreshButton}`}
+          onClick={handleRefresh}
+          disabled={!roomId || status === 'loading'}
+        >
           <span className="icon">refresh</span>
-          New Track
+          <span className={styles.cafeMusicActionLabel}>New Track</span>
         </button>
       </div>
     </div>
